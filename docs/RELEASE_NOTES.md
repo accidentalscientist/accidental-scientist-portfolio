@@ -14,6 +14,7 @@ Every entry is ordered problem, then solution, then reason — stated in a claus
 
 | Version | Theme | Date |
 |---|---|---|
+| 2.8.9 | Article 13 replaces fantasy scoring with five-season real-club PPG | Unreleased |
 | 2.8.8 | Lightbox horizontal-scroll fix, coordinated project status badges, Field Notes doc brought current | 22 Aug 2026 |
 | 2.8.7 | Field Notes rename, image lightbox, and a full editorial pass on all 13 articles | 22 Aug 2026 |
 | 2.8.6 | Life Compass storage normalized into seven tracked tables; Stillpoint sessions and two production-only bugs fixed | 22 Aug 2026 |
@@ -55,6 +56,14 @@ Every entry is ordered problem, then solution, then reason — stated in a claus
 | 1.0.0 | Initial Django scaffold | 11 Apr 2025 |
 
 ---
+
+## 2.8.9: Article 13 five-season real-club PPG (Unreleased)
+
+- **Predicting the Premier League Season Through Data Science** previously gave one quarter of every player's score to a recency-weighted five-season fantasy points-per-90 measure and used the fantasy-game registry as its player list. Both have been removed. The ranking now starts from Transfermarkt's 580-player current-squad registry and combines three position-normalised signals equally into a 0–100 base score: EA overall, Transfermarkt market value and FotMob rating. Direct coverage is 513, 575 and 233 players respectively; missing source values receive declared peer means rather than leaving blanks.
+- Every player now receives real-club context on football's original points-per-game scale. For each domestic club-season represented from 2021/22 through 2025/26, club league points are divided by matches played and averaged using the player's league minutes at that club as weights. The formula is deliberately additive: `Score = base player score + PPG`, where PPG remains between zero and three rather than being converted to `/10`. Structured appearances provide complete five-season histories for 522 players; the remaining 58 use the most recent or current club-season, including the previous-season academy rule. There are no blank PPG values across the 580-player pool.
+- The published player table drops the duplicated initial/final-rank presentation, the textual `Established` cells and the wide selection-route column. Its nine columns are now rank, player, club, position, EA, Transfermarkt value, FotMob, PPG and the complete additive score. The corrected ranking needs 13 club-floor additions rather than 15, so the publication table contains 113 rows: the raw top 100 followed by enough ranked additions to leave every club with at least three representatives.
+- Recomputing squad strength propagated the player-layer change through all three 10,000-season engines and regenerated the article's nine figures, final league table, metadata and executed notebook. Manchester City remains first on 87.5 consensus points, Arsenal closes to 86.6, Liverpool sits on 76.4, and Manchester United remains above Chelsea in fourth. The article no longer labels any passage a technical note or a limitations section: the process is stated directly under **How it was made**, leaving the repeated editorial structure implicit.
+- The revised package has passed its 580-player completeness and exact-score-formula checks, 113-row publication-table check, 20-club coverage check, notebook execution and package validation. It remains source-only until `import_elite_articles --slug premier-league-2026-27-distribution --publish` copies its text and metadata into the website database; no schema migration is involved. One publication edge remains explicit: the current importer does not overwrite an existing media file when a regenerated figure keeps the same filename, so the nine revised figure binaries require versioned filenames or an importer overwrite fix before this release can be called fully deployed.
 
 ## 2.8.8: lightbox scroll fix, coordinated project badges, Field Notes doc brought current (Unreleased)
 
