@@ -827,16 +827,16 @@ class ThesisAndReleaseTests(TestCase):
         """Available to anyone who wants it, in the way of nobody who does
         not, and carries the project's name and its central claim."""
         response = self.client.get(reverse('gas_monitor:monitor'))
-        self.assertContains(response, 'class="gasmon-thesis"')
+        self.assertContains(response, 'class="nem-thesis"')
         self.assertContains(response, 'FlowTrace')
         self.assertContains(response, 'domestic remainder')
-        self.assertNotContains(response, '<details class="gasmon-thesis" open')
+        self.assertNotContains(response, '<details class="nem-thesis" open')
 
     def test_the_thesis_has_no_bullet_lists(self):
         """Rewritten as prose; a table is used instead wherever the page
         needs to show structured data."""
         response = self.client.get(reverse('gas_monitor:monitor'))
-        thesis = response.content.decode().split('class="gasmon-thesis__body"')[1]
+        thesis = response.content.decode().split('class="nem-thesis__body"')[1]
         thesis = thesis.split('</details>')[0]
         self.assertNotIn('<ul>', thesis)
         self.assertNotIn('<li>', thesis)

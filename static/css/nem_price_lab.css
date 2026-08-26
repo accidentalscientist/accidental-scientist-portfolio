@@ -78,21 +78,6 @@
 
 .plab-subhead-minor-row .plab-subhead-minor { margin: 2rem 0 0; }
 
-/* ── Teaching-model caveat ──
-   Sits directly under the description rather than floating in its own
-   column, where it read as an orphaned fragment. Indented against a rule so
-   it is clearly a footnote to the paragraph above it. */
-.plab-disclaimer {
-  max-width: 60ch;
-  margin: 1rem 0 0;
-  padding: 0 0 0 0.85rem;
-  border-left: 2px solid var(--border-strong);
-  font-size: 0.78rem;
-  line-height: 1.6;
-  color: var(--text-secondary);
-  opacity: 0.85;
-}
-
 /* ── Region selector ──
    Three parts in a fixed order: a Region label, the pills, then Auto. This
    exact row is repeated above every chart on the page (see .plab-showing),

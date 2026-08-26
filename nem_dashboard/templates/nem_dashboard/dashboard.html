@@ -1,20 +1,21 @@
 {% extends "portfolio/base.html" %}
 {% load static %}
 
-{% block title %}NEM Dashboard: Australian Electricity and Gas Data{% endblock %}
-{% block meta_description %}Explore Australia's National Electricity Market through generation, wholesale prices, battery dispatch and east-coast gas-system data.{% endblock %}
+{% block title %}Fuel Mix: Accidental Scientist{% endblock %}
+{% block meta_description %}Fuel Mix: Australia's National Electricity Market generation mix by fuel type, the last seven days against eight years of history, plus the three-month renewables-versus-fossil trend.{% endblock %}
 
 {% block content %}
 <div class="nem">
 
   <header class="nem-hero">
-    <p class="journal-eyebrow">Australian energy · market data suite</p>
-    <h1>NEM Dashboard</h1>
+    <p class="journal-eyebrow">NEM Dashboard · generation mix</p>
+    <h1>Fuel Mix</h1>
+    <p class="nem-hero__subtitle">Australia's live generation mix, by fuel type</p>
     <p class="nem-hero__intro">
-      The National Electricity Market (NEM) is the interconnected grid spanning Australia's
-      eastern and southern states. This suite brings its physical and commercial layers together:
-      <strong>generation, wholesale prices, battery dispatch and east-coast gas conditions</strong>.
-      This view shows the latest seven-day fuel mix and the three-month renewables-versus-fossil trend.
+      The National Electricity Market's generation mix, by fuel type, over the last seven days
+      against eight years of the same week, plus the three-month renewables-versus-fossil trend.
+      <strong>Coal, gas, wind, solar, hydro and battery storage</strong>, kept in correct energy
+      units and read against history rather than a bare snapshot.
     </p>
   </header>
 

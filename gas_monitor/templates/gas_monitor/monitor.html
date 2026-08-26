@@ -10,14 +10,11 @@
   <header class="nem-hero">
     <p class="journal-eyebrow">NEM Dashboard · east-coast gas</p>
     <h1>FlowTrace</h1>
-    <p class="gasmon-tagline">Australia's east coast gas flow monitor</p>
+    <p class="nem-hero__subtitle">Australia's east coast gas flow monitor</p>
     <p class="nem-hero__intro">
       How production, pipelines, storage, demand and short-term prices interact across
       Australia's east coast gas system: where gas is moving, when the system is becoming
       constrained, and which physical conditions are contributing to a market stress event.
-    </p>
-    <p class="plab-disclaimer">
-      Built on public AEMO Gas Bulletin Board data. Not market advice.
     </p>
   </header>
 
@@ -30,12 +27,12 @@
     </div>
   {% endif %}
 
-  <details class="gasmon-thesis">
+  <details class="nem-thesis">
     <summary>
-      <span class="gasmon-thesis__title">Project thesis · what FlowTrace is testing</span>
-      <span class="gasmon-thesis__cta">Read the thesis <span aria-hidden="true">+</span></span>
+      <span><strong>Project thesis</strong> · what FlowTrace is testing</span>
+      <small>Read the thesis</small>
     </summary>
-    <div class="gasmon-thesis__body">
+    <div class="nem-thesis__body">
       <p>
         FlowTrace measures a contradiction in Australia's east coast gas system: the country
         exports most of its gas from one coast while the far end of the same pipeline network
@@ -56,11 +53,8 @@
         The wider claim: whenever a domestic market is joined to a global one by an export
         terminal, the domestic remainder pays a cost worth measuring directly rather than assuming
         away. Prices are not yet built into FlowTrace, so its commercial half — what that cost
-        actually is — remains the next piece of work.
-      </p>
-      <p class="gasmon-thesis__note">
-        Source: AEMO Gas Bulletin Board, fetched from nemweb. This thesis is the standard the rest
-        of the design is held to.
+        actually is — remains the next piece of work. Source: AEMO Gas Bulletin Board, fetched from
+        nemweb; this is a research view, not market advice.
       </p>
     </div>
   </details>
@@ -115,6 +109,107 @@
             </div>
           {% endfor %}
         </div>
+      </section>
+    {% endif %}
+
+    {% if demand %}
+      <section class="gasmon-demand gasmon-card">
+        <p class="gasmon-kicker">Generation</p>
+        <h2>Gas-powered generation, by station</h2>
+        <p>
+          Demand from the {{ demand.station_count }} gas power stations on the network,
+          {{ demand.start }} to {{ demand.end }} (90 days), broken out by facility rather than
+          collapsed into one aggregate line. The largest stations by total demand this window are
+          named individually; the rest are summed into "Other stations" so smaller generators are
+          not silently dropped from the total — every one of them is still listed by name below.
+          This is the demand that the thesis says sets a floor under electricity prices — a gas
+          plant only runs when its fuel cost clears the market price it would earn.
+        </p>
+
+        {% if demand.truncated %}
+          <p class="gasmon-warning">
+            Starts at {{ demand.expansion_date }}, when the Bulletin Board expanded. Before that
+            date no end-use facility reported at all.
+          </p>
+        {% endif %}
+
+        <div class="gasmon-figure" id="gasmon-demand-chart"></div>
+
+        <ul class="gasmon-legend">
+          {% for series in demand.series %}
+            <li>
+              <span class="gasmon-swatch {% if series.code == 'other' %}gasmon-swatch--facility-other{% else %}gasmon-swatch--facility-{{ forloop.counter }}{% endif %}"></span>{{ series.label }}
+            </li>
+          {% endfor %}
+        </ul>
+
+        {% if demand.other_facilities %}
+          <details class="gasmon-reference-block">
+            <summary>"Other stations", individually</summary>
+            <table class="gasmon-table">
+              <caption>
+                Every gas power station not named individually in the chart above,
+                {{ demand.start }} to {{ demand.end }}, ranked by total demand.
+              </caption>
+              <thead>
+                <tr><th scope="col">Station</th><th scope="col">TJ over the window</th></tr>
+              </thead>
+              <tbody>
+                {% for facility in demand.other_facilities %}
+                  <tr>
+                    <th scope="row">{{ facility.name }}</th>
+                    <td>{{ facility.total_tj|floatformat:0|intcomma }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </details>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    {# ── Thesis claim 3: stress is regional, aggregates hide it ── #}
+    {% if balance %}
+      <section class="gasmon-state-balance gasmon-card">
+        <p class="gasmon-kicker">Regional</p>
+        <h2>Where the gas came from</h2>
+        <p>
+          Two demand measures, side by side and never added. <strong>End use</strong> counts
+          facilities reporting directly and is blind where consumption arrives through a
+          transmission system — Victoria's end-use figure understates its real load, because
+          Melbourne is served by a pipeline rather than facilities that report demand directly.
+          <strong>Delivered</strong> counts what pipelines put into the state, which catches that
+          load but double counts wherever a pipeline feeds a facility that also reports. No net
+          column: one balance would have to pick a side and be wrong for half the states.
+        </p>
+        <table class="gasmon-table">
+          <thead>
+            <tr>
+              <th scope="col">State</th>
+              <th scope="col">Supply (TJ)</th>
+              <th scope="col">End use (TJ)</th>
+              <th scope="col">Delivered by pipeline (TJ)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in balance.rows %}
+              <tr>
+                <th scope="row">{{ row.state }}</th>
+                <td>{{ row.supply_tj|floatformat:0|intcomma }}</td>
+                <td>{{ row.end_use_tj|floatformat:0|intcomma }}</td>
+                <td>{{ row.delivered_tj|floatformat:0|intcomma }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">East coast</th>
+              <td>{{ balance.supply_tj|floatformat:0|intcomma }}</td>
+              <td>{{ balance.end_use_tj|floatformat:0|intcomma }}</td>
+              <td>{{ balance.delivered_tj|floatformat:0|intcomma }}</td>
+            </tr>
+          </tfoot>
+        </table>
       </section>
     {% endif %}
 
@@ -417,84 +512,6 @@
       </section>
     {% endif %}
 
-    {% if demand %}
-      <section class="gasmon-demand gasmon-card">
-        <p class="gasmon-kicker">Generation</p>
-        <h2>Gas-powered generation, by station</h2>
-        <p>
-          Demand from the {{ demand.station_count }} gas power stations on the network,
-          {{ demand.start }} to {{ demand.end }} (90 days), broken out by facility rather than
-          collapsed into one aggregate line. The largest stations by total demand this window are
-          named individually; everything else is summed into "Other stations" so smaller
-          generators are not silently dropped from the total. This is the demand that the thesis
-          says sets a floor under electricity prices — a gas plant only runs when its fuel cost
-          clears the market price it would earn.
-        </p>
-
-        {% if demand.truncated %}
-          <p class="gasmon-warning">
-            Starts at {{ demand.expansion_date }}, when the Bulletin Board expanded. Before that
-            date no end-use facility reported at all.
-          </p>
-        {% endif %}
-
-        <div class="gasmon-figure" id="gasmon-demand-chart"></div>
-
-        <ul class="gasmon-legend">
-          {% for series in demand.series %}
-            <li>
-              <span class="gasmon-swatch {% if series.code == 'other' %}gasmon-swatch--facility-other{% else %}gasmon-swatch--facility-{{ forloop.counter }}{% endif %}"></span>{{ series.label }}
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
-    {% endif %}
-
-    {# ── Thesis claim 3: stress is regional, aggregates hide it ── #}
-    {% if balance %}
-      <section class="gasmon-state-balance gasmon-card">
-        <p class="gasmon-kicker">Regional</p>
-        <h2>Where the gas came from</h2>
-        <p>
-          Two demand measures, side by side and never added. <strong>End use</strong> counts
-          facilities reporting directly and is blind where consumption arrives through a
-          transmission system — Victoria's end-use figure understates its real load, because
-          Melbourne is served by a pipeline rather than facilities that report demand directly.
-          <strong>Delivered</strong> counts what pipelines put into the state, which catches that
-          load but double counts wherever a pipeline feeds a facility that also reports. No net
-          column: one balance would have to pick a side and be wrong for half the states.
-        </p>
-        <table class="gasmon-table">
-          <thead>
-            <tr>
-              <th scope="col">State</th>
-              <th scope="col">Supply (TJ)</th>
-              <th scope="col">End use (TJ)</th>
-              <th scope="col">Delivered by pipeline (TJ)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in balance.rows %}
-              <tr>
-                <th scope="row">{{ row.state }}</th>
-                <td>{{ row.supply_tj|floatformat:0|intcomma }}</td>
-                <td>{{ row.end_use_tj|floatformat:0|intcomma }}</td>
-                <td>{{ row.delivered_tj|floatformat:0|intcomma }}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">East coast</th>
-              <td>{{ balance.supply_tj|floatformat:0|intcomma }}</td>
-              <td>{{ balance.end_use_tj|floatformat:0|intcomma }}</td>
-              <td>{{ balance.delivered_tj|floatformat:0|intcomma }}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </section>
-    {% endif %}
-
     {% if coverage %}
       <details class="gasmon-coverage gasmon-reference-block">
         <summary>Data currency — refreshed weekly on Monday, currently to {{ picture.gas_date }}</summary>
@@ -632,7 +649,7 @@
   {% if demand_json %}{{ demand_json|json_script:"gasmon-demand-data" }}{% endif %}
   {% if constraint_json %}{{ constraint_json|json_script:"gasmon-constraint-data" }}{% endif %}
   {% if storage_json %}{{ storage_json|json_script:"gasmon-storage-data" }}{% endif %}
-  <script src="{% static 'gas_monitor/js/gas_monitor.js' %}?v=9"></script>
+  <script src="{% static 'gas_monitor/js/gas_monitor.js' %}?v=11"></script>
 
 </div>
 {% endblock %}

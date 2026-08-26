@@ -1677,7 +1677,7 @@ def demand_composition(days=365, end=None):
     }
 
 
-def gpg_facility_composition(days=90, end=None, top_n=6):
+def gpg_facility_composition(days=90, end=None, top_n=10):
     """Gas-powered generation demand by individual power station.
 
     `demand_composition()` collapses every generator into one BBGPG line,
@@ -1686,7 +1686,10 @@ def gpg_facility_composition(days=90, end=None, top_n=6):
     instead, for the `top_n` stations by total demand over the window
     (the ones actually worth naming); everything else is summed into a
     single "Other stations" line so smaller generators are not silently
-    dropped from the total.
+    dropped from the total. At top_n=6 that line alone ran to nearly 40%
+    of total demand — too large a share to leave unnamed — so `top_n=10`
+    is the default; `other_facilities` still lists every station excluded
+    from the chart, so a reader who wants the rest by name can get them.
     """
     end = end or latest_gas_day()
     if end is None:
@@ -1734,6 +1737,11 @@ def gpg_facility_composition(days=90, end=None, top_n=6):
     if any(other_values):
         series.append({'code': 'other', 'label': 'Other stations', 'values': other_values})
 
+    other_facilities = [
+        {'name': names[fid], 'total_tj': round(total, 1)}
+        for fid, total in ranked[top_n:]
+    ]
+
     return {
         'dates': [d.isoformat() for d in dates],
         'series': series,
@@ -1742,6 +1750,7 @@ def gpg_facility_composition(days=90, end=None, top_n=6):
         'truncated': requested_start < GBB_EXPANSION_DATE,
         'expansion_date': GBB_EXPANSION_DATE,
         'station_count': len(totals),
+        'other_facilities': other_facilities,
     }
 
 

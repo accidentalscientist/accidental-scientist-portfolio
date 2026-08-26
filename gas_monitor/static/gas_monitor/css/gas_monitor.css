@@ -61,6 +61,10 @@
   --gas-facility-4:     #8fae72;
   --gas-facility-5:     #a9a068;
   --gas-facility-6:     #7d9a8a;
+  --gas-facility-7:     #b7a15a;
+  --gas-facility-8:     #5c8f7c;
+  --gas-facility-9:     #9fc49a;
+  --gas-facility-10:    #46695c;
   --gas-facility-other: rgba(120, 140, 110, 0.35);
 }
 
@@ -90,6 +94,10 @@
   --gas-facility-4:     #b8c48f;
   --gas-facility-5:     #c9bd85;
   --gas-facility-6:     #9bb5a5;
+  --gas-facility-7:     #d4c179;
+  --gas-facility-8:     #7cab98;
+  --gas-facility-9:     #bcdab7;
+  --gas-facility-10:    #6b8f80;
   --gas-facility-other: rgba(150, 170, 140, 0.35);
 }
 
@@ -101,93 +109,15 @@
    Tagline
    ============================ */
 
-/* Matches Charge Trace's hero treatment exactly (same clamp() values) —
-   scoped to .gasmon rather than changed in the shared .nem-hero rule, so
-   Fuel Mix and Price Lab's smaller headers are untouched. */
-.gasmon .nem-hero h1 {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(2.2rem, 5vw, 4.4rem);
-  line-height: 0.98;
-  letter-spacing: -0.035em;
-}
-
-.gasmon-tagline {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-style: italic;
-  font-size: clamp(1.25rem, 2.6vw, 1.85rem);
-  color: var(--accent-color);
-  margin: -0.3rem 0 1rem;
-}
+/* Hero h1/subtitle typography now lives in the shared .nem-hero /
+   .nem-hero__subtitle rules in nem.css, so every NEM suite page matches. */
 
 /* ============================
    Thesis
    ============================ */
 
-.gasmon-thesis {
-  border: 1px solid var(--border-color);
-  background: var(--bg-secondary);
-  margin: 0 0 2rem;
-}
-
-.gasmon-thesis > summary {
-  cursor: pointer;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem 1rem;
-  padding: 0.85rem 1.1rem;
-  font-size: 0.95rem;
-  color: var(--text-primary);
-  list-style: none;
-}
-
-.gasmon-thesis > summary::-webkit-details-marker { display: none; }
-
-.gasmon-thesis__title { font-weight: 500; }
-
-.gasmon-thesis__cta {
-  margin-left: auto;
-  font-size: 0.85rem;
-  color: var(--accent-color);
-}
-
-.gasmon-thesis[open] .gasmon-thesis__cta span { display: none; }
-.gasmon-thesis[open] .gasmon-thesis__cta::after { content: ' −'; }
-
-.gasmon-thesis > summary:hover .gasmon-thesis__cta { color: var(--accent-hover); }
-
-.gasmon-thesis__body {
-  padding: 0 1.1rem 1.1rem;
-  max-width: 62ch;
-}
-
-.gasmon-thesis__claim {
-  font-size: 1.05rem;
-  line-height: 1.65;
-  color: var(--text-primary);
-  border-bottom: 1px solid var(--border-color);
-  padding-bottom: 0.9rem;
-}
-
-.gasmon-thesis__body h3 {
-  font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-secondary);
-  margin: 1.4rem 0 0.5rem;
-}
-
-.gasmon-thesis__body ul { padding-left: 1.1rem; line-height: 1.75; }
-.gasmon-thesis__body li { margin-bottom: 0.5rem; }
-.gasmon-thesis__body p { line-height: 1.75; text-align: justify; text-align-last: left; }
-
-.gasmon-thesis__note {
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-  border-top: 1px solid var(--border-color);
-  padding-top: 0.9rem;
-  margin-top: 1.2rem;
-}
+/* Thesis styling now lives in the shared .nem-thesis rules in nem.css,
+   used by all four NEM suite pages. */
 
 /* Matches Charge Trace's .bex-kicker pattern: a short topic label above
    every card's h2, so the two pages read as the same product family.
@@ -413,6 +343,10 @@
 .gasmon-band--facility-4    { fill: var(--gas-facility-4); }
 .gasmon-band--facility-5    { fill: var(--gas-facility-5); }
 .gasmon-band--facility-6    { fill: var(--gas-facility-6); }
+.gasmon-band--facility-7    { fill: var(--gas-facility-7); }
+.gasmon-band--facility-8    { fill: var(--gas-facility-8); }
+.gasmon-band--facility-9    { fill: var(--gas-facility-9); }
+.gasmon-band--facility-10   { fill: var(--gas-facility-10); }
 .gasmon-band--facility-other { fill: var(--gas-facility-other); }
 
 /* Storage: the actual line reads as ink, the seasonal median as a quiet
@@ -525,6 +459,10 @@
 .gasmon-swatch--facility-4 { background: var(--gas-facility-4); }
 .gasmon-swatch--facility-5 { background: var(--gas-facility-5); }
 .gasmon-swatch--facility-6 { background: var(--gas-facility-6); }
+.gasmon-swatch--facility-7 { background: var(--gas-facility-7); }
+.gasmon-swatch--facility-8 { background: var(--gas-facility-8); }
+.gasmon-swatch--facility-9 { background: var(--gas-facility-9); }
+.gasmon-swatch--facility-10 { background: var(--gas-facility-10); }
 .gasmon-swatch--facility-other { background: var(--gas-facility-other); }
 .gasmon-swatch--green     { background: var(--gas-adequate); }
 .gasmon-swatch--amber     { background: var(--gas-threatened); }
@@ -567,6 +505,10 @@
 .gasmon-tip__swatch--facility-4 { background: var(--gas-facility-4); }
 .gasmon-tip__swatch--facility-5 { background: var(--gas-facility-5); }
 .gasmon-tip__swatch--facility-6 { background: var(--gas-facility-6); }
+.gasmon-tip__swatch--facility-7 { background: var(--gas-facility-7); }
+.gasmon-tip__swatch--facility-8 { background: var(--gas-facility-8); }
+.gasmon-tip__swatch--facility-9 { background: var(--gas-facility-9); }
+.gasmon-tip__swatch--facility-10 { background: var(--gas-facility-10); }
 .gasmon-tip__swatch--facility-other { background: var(--gas-facility-other); }
 
 /* ============================

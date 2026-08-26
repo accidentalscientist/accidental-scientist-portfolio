@@ -10,22 +10,21 @@
 
 {% block content %}
 <div class="bex">
-  <header class="bex-hero">
+  <header class="nem-hero bex-hero">
     <p class="journal-eyebrow">NEM Dashboard · battery dispatch</p>
     <h1>Charge Trace</h1>
-    <p class="bex-hero__subtitle">Australia's grid battery explorer</p>
+    <p class="nem-hero__subtitle">Australia's grid battery explorer</p>
     <p class="bex-hero__intro">See when a grid-scale battery charges, discharges, holds energy and enables frequency services. The financial view is an <strong>estimated observable gross market value</strong> from public energy and FCAS data. It is not settled revenue or profit.</p>
   </header>
 
   {% include "portfolio/_nem_suite_nav.html" with active="battery" %}
 
-  <details class="bex-thesis">
-    <summary><span><strong>Project thesis</strong> · What Charge Trace is testing</span><small>Read the 200-word thesis</small></summary>
-    <div class="bex-thesis__body">
+  <details class="nem-thesis">
+    <summary><span><strong>Project thesis</strong> · what Charge Trace is testing</span><small>Read the thesis</small></summary>
+    <div class="nem-thesis__body">
       <p>Batteries are becoming the NEM's marginal intraday balancing technology. They do not create energy; they move it through time, absorb surplus supply, respond to frequency deviations and preserve scarce capacity for periods when the system values flexibility most. As more batteries connect, their collective behaviour increasingly shapes the prices from which they earn revenue.</p>
-      <p>Charge Trace tests how that transition appears in public evidence. It reconstructs what selected batteries did at five-minute resolution, estimates the observable value of energy and FCAS enablement, and compares actual operation with a transparent, price-only hindsight benchmark. The purpose is not to estimate participant profit. Private contracts, degradation costs, network obligations, losses and trading intent remain outside the public dataset.</p>
+      <p>Charge Trace tests how that transition appears in public evidence. It reconstructs what selected batteries did at five-minute resolution, estimates the observable value of energy and FCAS enablement, and compares actual operation with a transparent, price-only hindsight benchmark. The purpose is not to estimate participant profit. Private contracts, degradation costs, network obligations, losses and trading intent remain outside the public dataset. Energy value integrates signed SCADA output against the regional RRP; FCAS value is enabled MW × service price ÷ 12 across ten Raise and Lower services; both exclude losses, fees, hedges and settlement metering.</p>
       <p>The central commercial question is whether growing battery volume creates more value or competes it away. More capacity can shift more renewable energy, reduce extreme prices and strengthen the grid, while simultaneously compressing arbitrage spreads and ancillary-service prices. Charge Trace therefore treats dispatch, stored energy, market value and fleet growth as one connected story. Refreshed weekly, it is an independent research and post-trade intelligence view—not a live operational terminal—and every estimate retains a visible method and boundary.</p>
-      <p>Three boundaries worth stating plainly. <strong>Energy</strong> integrates signed SCADA output over five minutes and applies the regional RRP; transmission loss factors, fees, hedges and settlement metering are excluded. <strong>FCAS</strong> is enabled MW × service price ÷ 12 across ten Raise and Lower services. <strong>Storage</strong> uses AEMO's initial and projected BDU energy-storage fields, and values above public nameplate capacity stay visible and flagged rather than clipped.</p>
     </div>
   </details>
 

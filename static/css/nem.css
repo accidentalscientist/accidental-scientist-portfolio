@@ -11,8 +11,22 @@
   margin-bottom: 2.25rem;
 }
 
+/* Shared across all four NEM suite pages, so the family reads as one
+   product regardless of which page a reader lands on first. */
 .nem-hero h1 {
   margin: 0.3rem 0 0.75rem;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(2.2rem, 5vw, 4.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+
+.nem-hero__subtitle {
+  margin: -0.3rem 0 1rem;
+  color: var(--accent-color);
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(1.25rem, 2.6vw, 1.85rem);
 }
 
 .nem-hero__intro {
