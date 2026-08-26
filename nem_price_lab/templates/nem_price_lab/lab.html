@@ -16,17 +16,31 @@
       Predictions are never revised, so the record accumulates in public, including the weeks
       the models lose.
     </p>
-    <p class="plab-disclaimer">
-      A teaching model on public data. Not financial advice.
-    </p>
   </header>
 
   {% include "portfolio/_nem_suite_nav.html" with active="price" %}
 
-  <div class="nem-window">
-    <span class="nem-window__pill">Weekly market-data refresh</span>
-    <span class="nem-window__range">Runs Mondays at 09:00 Australia/Sydney · publishes the latest Sunday forecast origin</span>
-  </div>
+  <details class="nem-thesis">
+    <summary>
+      <span><strong>Project thesis</strong> · what the Price Lab is testing</span>
+      <small>Read the thesis</small>
+    </summary>
+    <div class="nem-thesis__body">
+      <p>Most public commentary on wholesale electricity prices is explained after the fact, once the number is already known. The Price Lab tests the harder, honest version of that claim: publish a call every Sunday, before the week happens, and score it against what actually cleared the following Sunday. A forecast that is only ever discussed in hindsight is not really a forecast.</p>
+      <p>Six models compete on the same public price and temperature history, ordered from a naive baseline through to a neural network, and each has to beat the ones below it to justify its own complexity. This is a teaching model built on public NEM data, not a trading signal: it is not revised after publication, and it is not financial advice.</p>
+      <p>The point is not to claim a superior forecast. It is to make the comparison itself transparent — the same baseline, the same scoring, the same archive of every past call — so a reader can see exactly how much a more elaborate model actually buys over the simplest possible guess, week after week.</p>
+    </div>
+  </details>
+
+  {% if has_data %}
+    <div class="nem-window">
+      <span class="nem-window__pill">Weekly data refresh</span>
+      <span class="nem-window__range">Runs Mondays at 09:00 Australia/Sydney · settled to <span id="plab-latest">–</span></span>
+      <span class="plab-derived" id="plab-derived" hidden>
+        demand-weighted average of the five regional prices
+      </span>
+    </div>
+  {% endif %}
 
   {% if not has_data %}
     <div class="nem-empty">
@@ -64,19 +78,9 @@ python manage.py run_price_forecast</pre>
     {% comment %}Announced to screen readers when the cycle changes region.{% endcomment %}
     <p class="plab-cycle-status" id="plab-cycle-status" role="status" aria-live="polite"></p>
 
-    {# ── Data boundary ── #}
-    <div class="nem-window">
-      <span class="nem-window__pill">Settled to</span>
-      <span class="nem-window__range" id="plab-latest">–</span>
-      <span class="plab-derived" id="plab-derived" hidden>
-        demand-weighted average of the five regional prices
-      </span>
-    </div>
-
     {# ── Headline price character, last 7 days ── #}
     <div class="nem-trend__head">
       <h2 class="nem-subhead">Price character <span class="nem-subhead__region" id="plab-region-label">NEM</span></h2>
-      {% include "nem_price_lab/_showing.html" %}
     </div>
     <section class="nem-stats plab-stats">
       <div class="nem-stat">
@@ -106,7 +110,6 @@ python manage.py run_price_forecast</pre>
       <div class="nem-trend__head">
         <h2 class="nem-subhead">The week ahead</h2>
         <span class="nem-window__pill nem-window__pill--alt" id="plab-issued">–</span>
-        {% include "nem_price_lab/_showing.html" %}
       </div>
 
       <p class="nem-trend__intro">
@@ -117,15 +120,27 @@ python manage.py run_price_forecast</pre>
 
       <div class="plab-note" id="plab-forecast-note" hidden></div>
 
-      {# Model toggles: baseline plus whichever models you want overlaid. #}
+      {% comment %}
+        Model toggles: baseline plus whichever models you want overlaid. Auto
+        cycles through highlighting one model at a time; any manual click on
+        a toggle stops it and keeps exactly what you selected.
+      {% endcomment %}
       <fieldset class="plab-toggles">
-        <legend class="plab-toggles__legend">Show models</legend>
+        <legend class="plab-toggles__legend">
+          Show models
+          <button type="button" class="plab-auto plab-toggles__auto" id="plab-model-auto" aria-pressed="false">
+            <span class="plab-auto__dot" aria-hidden="true"></span> Auto
+          </button>
+        </legend>
         {% for model in model_order %}
           <label class="plab-toggle" style="--model-color: {{ model.color }}">
             <input type="checkbox" class="plab-toggle__input" value="{{ model.key }}"
                    {% if model.default_on %}checked{% endif %}>
             <span class="plab-toggle__swatch"></span>
-            <span class="plab-toggle__label">{{ model.label }}{% if model.is_baseline %} <span class="plab-baseline-tag">baseline</span>{% endif %}</span>
+            <span class="plab-toggle__text">
+              <span class="plab-toggle__label">{{ model.label }}{% if model.is_baseline %} <span class="plab-baseline-tag">baseline</span>{% endif %}</span>
+              <span class="plab-toggle__perf" data-model-perf="{{ model.key }}">–</span>
+            </span>
           </label>
         {% endfor %}
       </fieldset>
@@ -200,6 +215,21 @@ python manage.py run_price_forecast</pre>
         so the median says how the forecast behaves on an ordinary half hour while the mean says
         what the spikes cost. Reporting only one would be choosing which story to tell.
       </p>
+
+      <div class="plab-subhead-minor-row">
+        <h3 class="plab-subhead-minor">Eight-week performance trend</h3>
+        <button type="button" class="plab-auto" id="plab-history-auto" aria-pressed="false">
+          <span class="plab-auto__dot" aria-hidden="true"></span> Auto
+        </button>
+      </div>
+      <p class="nem-trend__intro">
+        The actual settled price against each model's average predicted price, week by week, over
+        the last eight completed weeks. The error and skill numbers above are derived from this
+        comparison; this is that same comparison made visible over a longer stretch than one week.
+      </p>
+      <div class="plab-canvas plab-canvas--history">
+        <canvas id="plab-performance-history-chart"></canvas>
+      </div>
     </section>
 
     {# ── The fitted coefficients, charted and tabulated ── #}

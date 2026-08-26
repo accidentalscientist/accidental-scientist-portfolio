@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const progress = $('sp-progress');
   const timeEl = $('sp-time');
   const phaseEl = $('sp-phase');
+  const quoteEl = $('sp-quote');
   const pillEl = $('sp-begin');
   const calibrationEl = $('sp-calibration');
   const calibrationLinesEl = $('sp-calibration-lines');
@@ -227,6 +228,38 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  // ── Cursor auto-hide ──
+  // A stationary mouse is a stray bit of chrome sitting on top of the
+  // circle for the whole sit. `cursor: none` can't distinguish "resting"
+  // from "gone", so this pairs it with a plain inactivity timer: any
+  // pointer movement reveals it and restarts the clock; 2.5s of no
+  // movement hides it again. Keyed to sp-focus specifically, so it never
+  // touches the idle/setup screens where the cursor is still a normal
+  // pointer for clicking calibration marks etc.
+  const CURSOR_IDLE_MS = 2500;
+  let cursorIdleTimer = null;
+  function hideCursor() {
+    document.body.classList.add('sp-cursor-idle');
+  }
+  function showCursor() {
+    document.body.classList.remove('sp-cursor-idle');
+    clearTimeout(cursorIdleTimer);
+    if (document.body.classList.contains('sp-focus')) {
+      cursorIdleTimer = setTimeout(hideCursor, CURSOR_IDLE_MS);
+    }
+  }
+  function startCursorAutoHide() {
+    clearTimeout(cursorIdleTimer);
+    cursorIdleTimer = setTimeout(hideCursor, CURSOR_IDLE_MS);
+  }
+  function stopCursorAutoHide() {
+    clearTimeout(cursorIdleTimer);
+    document.body.classList.remove('sp-cursor-idle');
+  }
+  ['mousemove', 'mousedown', 'touchstart', 'keydown'].forEach(evt => {
+    document.addEventListener(evt, showCursor, { passive: true });
+  });
+
   async function acquireWakeLock() {
     if (!('wakeLock' in navigator)) return;
     try {
@@ -354,6 +387,32 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  // A short line to sit under "Complete for today." — one picked at random
+  // per completion, not the same one every time. Kept to real short-form
+  // stoic/quiet/minimalist lines, not paraphrased.
+  const QUIET_QUOTES = [
+    '"Silence is a source of great strength." — Lao Tzu',
+    '"The quieter you become, the more you can hear." — Rumi',
+    '"Very little is needed to make a happy life." — Marcus Aurelius',
+    '"Simplicity is the ultimate sophistication." — Leonardo da Vinci',
+    '"Nothing can bring you peace but yourself." — Ralph Waldo Emerson',
+    '"Less but better." — Dieter Rams',
+    '"It is quality rather than quantity that matters." — Seneca'
+  ];
+  function setQuote(text) {
+    if (!quoteEl) return;
+    if (text) {
+      quoteEl.textContent = text;
+      quoteEl.hidden = false;
+    } else {
+      quoteEl.textContent = '';
+      quoteEl.hidden = true;
+    }
+  }
+  function randomQuote() {
+    return QUIET_QUOTES[Math.floor(Math.random() * QUIET_QUOTES.length)];
+  }
+
   // ── Master mode (silent countdown) ──
   // requestAnimationFrame is throttled or fully suspended once a tab is
   // backgrounded or a phone screen locks, so it can't be trusted alone to
@@ -392,6 +451,7 @@ document.addEventListener('DOMContentLoaded', function () {
     ring.setAttribute('aria-label', 'End meditation early');
     document.body.classList.add('sp-focus');
     enterFullscreenIfDesktop();
+    startCursorAutoHide();
     rafId = requestAnimationFrame(tick);
     scheduleCompletionCheck();
     scheduleIntervalBells();
@@ -406,14 +466,16 @@ document.addEventListener('DOMContentLoaded', function () {
     clearIntervalBells();
     releaseWakeLock();
     exitFullscreenIfActive();
+    stopCursorAutoHide();
     ring.classList.remove('is-breathing', 'is-armed');
     document.body.classList.remove('sp-focus', 'is-armed');
     document.body.classList.add('is-complete');
     chime();
     setProgress(1);
     setPhase('Complete for today.');
-    setPillLabel('Begin');
-    ring.setAttribute('aria-label', 'Begin a new session');
+    setQuote(randomQuote());
+    setPillLabel('Return home');
+    ring.setAttribute('aria-label', 'Return home');
     recordSession(durationSec, 'master');
   }
   function endMasterEarly() {
@@ -436,6 +498,7 @@ document.addEventListener('DOMContentLoaded', function () {
     ring.setAttribute('aria-label', 'End meditation early');
     document.body.classList.add('sp-focus');
     enterFullscreenIfDesktop();
+    startCursorAutoHide();
     acquireWakeLock();
   }
   function finishStudent() {
@@ -444,14 +507,16 @@ document.addEventListener('DOMContentLoaded', function () {
     clearTimeout(armTimer);
     releaseWakeLock();
     exitFullscreenIfActive();
+    stopCursorAutoHide();
     ring.classList.remove('is-breathing', 'is-armed');
     document.body.classList.remove('sp-focus', 'is-armed');
     document.body.classList.add('is-complete');
     chime();
     setProgress(1);
     setPhase('Complete for today.');
-    setPillLabel('Begin');
-    ring.setAttribute('aria-label', 'Begin a new session');
+    setQuote(randomQuote());
+    setPillLabel('Return home');
+    ring.setAttribute('aria-label', 'Return home');
     recordSession(audio && !isNaN(audio.duration) ? audio.duration : durationSec, 'student');
   }
   function endStudentEarly() {
@@ -492,6 +557,7 @@ document.addEventListener('DOMContentLoaded', function () {
     clearTimeout(armTimer);
     releaseWakeLock();
     exitFullscreenIfActive();
+    stopCursorAutoHide();
     ring.classList.remove('is-breathing', 'is-armed');
     document.body.classList.remove('sp-focus', 'is-armed');
     setPhase('Ended early. The stillness will keep.');
@@ -530,6 +596,7 @@ document.addEventListener('DOMContentLoaded', function () {
     clearTimeout(disarmTextTimer);
     clearIntervalBells();
     releaseWakeLock();
+    stopCursorAutoHide();
     ring.classList.remove('is-breathing', 'is-armed');
     document.body.classList.remove('sp-focus', 'is-armed', 'is-complete');
     if (mode === 'student' && audio) { audio.pause(); audio.currentTime = 0; }
@@ -539,6 +606,7 @@ document.addEventListener('DOMContentLoaded', function () {
     remaining = durationSec;
     renderTime();
     setPhase('');
+    setQuote('');
     setPillLabel('Begin');
     ring.setAttribute('aria-label', 'Begin meditation');
   }
@@ -574,6 +642,13 @@ document.addEventListener('DOMContentLoaded', function () {
       } else {
         armEndEarly();
       }
+      return;
+    }
+    // Completion is a dead end on purpose — the only way out is home, not
+    // a same-click restart, so there's always a way to actually leave
+    // rather than getting looped back into another sit.
+    if (document.body.classList.contains('is-complete')) {
+      window.location.href = window.STILLPOINT_HOME_URL || '/';
       return;
     }
     goIdle();

@@ -2,7 +2,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from . import services
-from .constants import FACILITY_TYPES, MAJOR_HUBS
+from .constants import FACILITY_TYPES
 from .models import Facility, Location
 
 # Above this share of the rating in force, a pipeline is described as
@@ -10,39 +10,54 @@ from .models import Facility, Location
 # flag, which is shown separately and carries more authority than this.
 TIGHT_PCT = 90
 
+# One icon per headline tile, keyed on the tile's own `key` field from
+# services.system_headline() so the mapping breaks loudly (KeyError -> a
+# blank badge) rather than silently if a tile is ever renamed.
+TILE_ICONS = {
+    'storage': 'bi-database-fill',
+    'constraint': 'bi-exclamation-triangle-fill',
+    'lng': 'bi-box-arrow-up-right',
+    'gpg': 'bi-lightning-charge-fill',
+}
+
 # Fixed per chart rather than a single page-wide range control. A page
 # selector forced every chart to the same window regardless of what each
 # one is actually for: the constraint strip and the demand mix both read
 # best over a season (90 days), storage needs several YEARS before its
-# seasonal median means anything, and the forward outlook is inherently
-# short because that is genuinely all AEMO assesses system-wide (see
-# `services.constraint_outlook`).
+# seasonal median means anything.
 BALANCE_DAYS = 90
 CONSTRAINT_DAYS = 90
 DEMAND_DAYS = 90
 STORAGE_DAYS = 1825
-OUTLOOK_TRAILING_DAYS = 4
 
 
 def monitor(request):
     """The system model, plus what it did on the most recent gas day.
 
-    Flows, storage, constraint outlook and coverage are live. Prices and
-    the stress components are specified but not built, and the page says
-    so rather than implying otherwise.
+    Flows, storage and coverage are live. Prices and the stress components
+    are specified but not built, and the page says so rather than implying
+    otherwise.
     """
     summary = services.system_model_summary()
     headline = services.system_headline()
+    if headline:
+        for tile in headline['tiles']:
+            tile['icon'] = TILE_ICONS.get(tile['key'], 'bi-circle-fill')
     balance = services.state_balance()
     network = services.flow_network()
-    regions = services.location_state_regions(network['nodes']) if network else []
     picture = services.gas_day_picture()
-    outlook = services.constraint_outlook(trailing_days=OUTLOOK_TRAILING_DAYS)
     coverage = services.coverage_report()
     gaps = services.gas_day_gaps()
     utilisation = services.pipeline_utilisation()
 
-    demand = services.demand_composition(days=DEMAND_DAYS)
+    # Named `demand` for the individual power stations behind it, not the
+    # single aggregate BBGPG line the generic demand-composition query
+    # would give — 42 gas power stations collapsed to one number was not
+    # an informative chart. Large-user and distribution demand are already
+    # covered by the export-system chart's domestic remainder, so this one
+    # keeps to the category with a real story: gas-fired generation, which
+    # the thesis says sets a floor under electricity prices.
+    demand = services.gpg_facility_composition(days=DEMAND_DAYS)
     system = services.system_balance_series(days=BALANCE_DAYS)
     constraints = services.constraint_history(days=CONSTRAINT_DAYS)
     storage = services.storage_history(days=STORAGE_DAYS)
@@ -97,8 +112,6 @@ def monitor(request):
         for edge in network['edges']:
             edge['source_label'] = labels.get(edge['source'], edge['source'])
             edge['target_label'] = labels.get(edge['target'], edge['target'])
-        for node in network['nodes']:
-            node['major'] = node['id'] in MAJOR_HUBS
 
     return render(request, 'gas_monitor/monitor.html', {
         'summary': summary,
@@ -106,7 +119,6 @@ def monitor(request):
         'balance': balance,
         'network': network,
         'picture': picture,
-        'outlook': outlook,
         'coverage': coverage,
         'gaps': gaps,
         'pipelines': pipelines,
@@ -124,11 +136,6 @@ def monitor(request):
             'gas_date': network['gas_date'].isoformat(),
             'nodes': network['nodes'],
             'edges': network['edges'],
-            'domestic_peak_tj': network['domestic_peak_tj'],
-            'export_peak_tj': network['export_peak_tj'],
-            'legend_flows': network['legend_flows'],
-            'legend_nodes': network['legend_nodes'],
-            'regions': regions,
         } if network else None,
         'system_json': {
             'dates': system['dates'], 'supply': system['supply'],

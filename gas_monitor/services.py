@@ -1677,6 +1677,74 @@ def demand_composition(days=365, end=None):
     }
 
 
+def gpg_facility_composition(days=90, end=None, top_n=6):
+    """Gas-powered generation demand by individual power station.
+
+    `demand_composition()` collapses every generator into one BBGPG line,
+    which is honest but not very informative — there are 42 gas power
+    stations behind that single number. This breaks it out by facility
+    instead, for the `top_n` stations by total demand over the window
+    (the ones actually worth naming); everything else is summed into a
+    single "Other stations" line so smaller generators are not silently
+    dropped from the total.
+    """
+    end = end or latest_gas_day()
+    if end is None:
+        return None
+
+    requested_start = end - timedelta(days=days - 1)
+    start = max(requested_start, GBB_EXPANSION_DATE)
+
+    rows = (FlowObservation.objects
+            .filter(gas_date__gte=start, gas_date__lte=end,
+                    facility__facility_type='BBGPG')
+            .values('gas_date', 'facility_id', 'facility__name')
+            .annotate(tj=Sum('demand_tj'))
+            .order_by('gas_date'))
+
+    totals = {}
+    by_day = {}
+    for row in rows:
+        totals[row['facility_id']] = totals.get(row['facility_id'], 0.0) + (row['tj'] or 0.0)
+        day = by_day.setdefault(row['gas_date'], {})
+        day[row['facility_id']] = (row['tj'] or 0.0, row['facility__name'])
+
+    if not totals:
+        return None
+
+    ranked = sorted(totals.items(), key=lambda item: item[1], reverse=True)
+    top_ids = {facility_id for facility_id, _ in ranked[:top_n]}
+    names = {row['facility_id']: row['facility__name'] for row in rows}
+
+    dates = sorted(by_day)
+    series_values = {fid: [] for fid in top_ids}
+    other_values = []
+    for d in dates:
+        day = by_day.get(d, {})
+        for fid in top_ids:
+            value, _ = day.get(fid, (0.0, None))
+            series_values[fid].append(round(value, 1))
+        other = sum(value for fid, (value, _) in day.items() if fid not in top_ids)
+        other_values.append(round(other, 1))
+
+    series = [
+        {'code': str(fid), 'label': names[fid], 'values': series_values[fid]}
+        for fid, _ in ranked[:top_n]
+    ]
+    if any(other_values):
+        series.append({'code': 'other', 'label': 'Other stations', 'values': other_values})
+
+    return {
+        'dates': [d.isoformat() for d in dates],
+        'series': series,
+        'start': start,
+        'end': end,
+        'truncated': requested_start < GBB_EXPANSION_DATE,
+        'expansion_date': GBB_EXPANSION_DATE,
+        'station_count': len(totals),
+    }
+
+
 def constraint_history(days=180, end=None):
     """Linepack adequacy per pipeline per gas day, for the strip chart.
 

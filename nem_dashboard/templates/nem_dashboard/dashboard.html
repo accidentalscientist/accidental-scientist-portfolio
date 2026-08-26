@@ -20,10 +20,22 @@
 
   {% include "portfolio/_nem_suite_nav.html" with active="fuel" %}
 
+  <details class="nem-thesis">
+    <summary>
+      <span><strong>Project thesis</strong> · what Fuel Mix is testing</span>
+      <small>Read the thesis</small>
+    </summary>
+    <div class="nem-thesis__body">
+      <p>Recent generation mix is a genuinely useful fact about the grid, but only once it is handled honestly. A headline renewable share that quietly sums a whole year of history looks current and market-wide while actually hiding both the season it was measured in and the states it happened to include. Fuel Mix exists to bound that number properly before showing it.</p>
+      <p>Every figure here is stated against an explicit period — the last seven days for the headline mix, roughly three months for the renewables-versus-fossil trend — expressed in correct energy units (MWh, not MW), and separated cleanly from the longer structural trend so a short-term swing is never mistaken for a change in the grid's direction. Battery storage is labelled as storage, not renewable generation, because it discharges energy rather than creating it.</p>
+      <p>The aim is market literacy, not a live feed. Data refresh weekly from AEMO's Dispatch SCADA and Generation Information register, and the page says so plainly rather than implying a real-time view it cannot honestly claim.</p>
+    </div>
+  </details>
+
   {% if has_data %}
     <div class="nem-window">
       <span class="nem-window__pill">Weekly data refresh</span>
-      <span class="nem-window__range">Runs Mondays at 09:00 Australia/Sydney · published through {{ published_through|date:'j F Y' }}</span>
+      <span class="nem-window__range">Runs Mondays at 09:00 Australia/Sydney · last 7 days to <span id="nem-mix-range">{{ published_through|date:'j F Y' }}</span></span>
     </div>
   {% endif %}
 
@@ -51,14 +63,7 @@
       </button>
     </nav>
 
-    {# ── Explicit window banner ── #}
-    <div class="nem-window">
-      <span class="nem-window__pill">Last 7 days</span>
-      <span class="nem-window__range" id="nem-mix-range">–</span>
-    </div>
-
-    {# ── Headline categories: Renewables · Coal · Gas ── #}
-    <h2 class="nem-subhead">Renewables · Coal · Gas <span class="nem-subhead__region" id="stat-region">NEM</span></h2>
+    {# ── Headline categories ── #}
     <section class="nem-stats">
       <div class="nem-stat nem-stat--total">
         <p class="nem-stat__label">Total generated</p>
@@ -92,6 +97,21 @@
     <h2 class="nem-subhead">By fuel type · last 7 days</h2>
     <section class="nem-bars" id="nem-bars"></section>
 
+    {# ── 7-day trend: each fuel type day by day ── #}
+    <section class="nem-trend">
+      <div class="nem-trend__head">
+        <h2 class="nem-subhead">Each fuel type, day by day</h2>
+        <span class="nem-window__pill nem-window__pill--alt">Last 7 days</span>
+      </div>
+      <p class="nem-trend__intro">
+        Daily generation for every fuel type over the same 7-day window as the mix above.
+      </p>
+      <div class="nem-fuel-daily-legend" id="nem-fuel-daily-legend"></div>
+      <div class="nem-trend__canvas">
+        <canvas id="nem-fuel-daily-chart"></canvas>
+      </div>
+    </section>
+
     {# ── 3-month trend: renewables vs the rest ── #}
     <section class="nem-trend">
       <div class="nem-trend__head">
@@ -100,7 +120,6 @@
       </div>
       <p class="nem-trend__intro">
         Daily generation over roughly three months, two lines competing for the grid.
-        <span class="nem-trend__note">(This chart shows 3 months, unlike the 7-day mix above. Battery storage is excluded.)</span>
       </p>
       <div class="nem-trend__canvas">
         <canvas id="nem-trend-chart"></canvas>
@@ -120,6 +139,7 @@
   {{ group_meta|json_script:"nem-group-meta" }}
   {{ fuel_meta|json_script:"nem-fuel-meta" }}
   {{ trend_json|json_script:"nem-trend-data" }}
+  {{ fuel_daily_json|json_script:"nem-fuel-daily-data" }}
   <script>window.NEM_DEFAULT_REGION = "{{ default_region|escapejs }}";</script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <script src="{% static 'nem_dashboard/js/fuel_chart.js' %}?v=149"></script>

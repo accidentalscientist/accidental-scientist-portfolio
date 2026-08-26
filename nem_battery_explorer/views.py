@@ -14,7 +14,7 @@ from .insights import (
     MARKET_TREND,
     opportunity_benchmark,
 )
-from .models import BatteryAsset, BatteryDailySummary, BatteryDataRefresh, BatteryDispatchInterval
+from .models import BatteryAsset, BatteryDailySummary, BatteryDispatchInterval
 
 
 FCAS_LABELS = {
@@ -155,6 +155,22 @@ def _period_payload(rows, period):
         item.pop('benchmark_actual_value')
         payload.append(item)
     return payload
+
+
+def _value_history_payload(summaries):
+    """Daily observable value across every day ChargeTrace has published for
+    this asset, oldest first, so a trend or step change is visible rather
+    than only a single period's total.
+    """
+    chronological = sorted(summaries, key=lambda item: item.operating_date)
+    return [
+        {
+            'date': row.operating_date.isoformat(),
+            'label': f'{row.operating_date.day} {row.operating_date:%b %y}',
+            'value': row.observable_gross_value,
+        }
+        for row in chronological
+    ]
 
 
 def _comparison_payload(start, end, selected_asset):
@@ -388,8 +404,7 @@ def explorer(request):
         for service in FCAS_DISPATCH_FIELDS
         if abs(fcas_totals.get(service, 0.0)) >= 0.005
     ]
-    refresh = BatteryDataRefresh.objects.filter(finished_at__isnull=False).first()
-    return render(request, 'nem_battery_explorer/explorer.html', {
+    context = {
         'has_data': True,
         'assets': assets,
         'selected_asset': selected_asset,
@@ -415,9 +430,18 @@ def explorer(request):
         'fleet': fleet,
         'market_trend': MARKET_TREND,
         'comparison_payload': comparison_payload,
+        'value_history': _value_history_payload(summaries),
         'fcas_breakdown': fcas_breakdown,
-        'refresh': refresh,
-    })
+    }
+
+    # The asset switcher fetches this same view and swaps #bex-content's
+    # innerHTML with the response, rather than navigating, so auto-cycling
+    # through assets never reloads the shared page chrome. The partial
+    # template shares every context key with the full page, so the two
+    # can never drift out of sync with each other.
+    is_partial = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    template = 'nem_battery_explorer/_content.html' if is_partial else 'nem_battery_explorer/explorer.html'
+    return render(request, template, context)
 
 
 def guide(request):

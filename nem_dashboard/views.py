@@ -11,16 +11,16 @@ from .models import FuelGenerationData
 # Muted, editorial palette that sits with the site's austro-indo-french look
 # while keeping each fuel recognisable (coal dark, solar gold, wind/hydro cool).
 FUEL_METADATA = [
-    {"fuel": "Black coal",  "icon": "🪨", "color": "#2b2b2b"},
-    {"fuel": "Brown coal",  "icon": "⛏️", "color": "#6b4a2b"},
-    {"fuel": "Gas",         "icon": "🔥", "color": "#b07b46"},
-    {"fuel": "Liquid Fuel", "icon": "🛢️", "color": "#c2683a"},
-    {"fuel": "Hydro",       "icon": "🌊", "color": "#3f7da6"},
-    {"fuel": "Wind",        "icon": "🌬️", "color": "#5a9e5a"},
-    {"fuel": "Solar",       "icon": "☀️", "color": "#e0a82e"},
-    {"fuel": "Battery",     "icon": "🔋", "color": "#8e7cc3"},
-    {"fuel": "Biomass",     "icon": "🌿", "color": "#7a8b4a"},
-    {"fuel": "Other",       "icon": "⚡", "color": "#9a9488"},
+    {"fuel": "Black coal",  "icon": "bi-cloud-haze2-fill", "color": "#2b2b2b"},
+    {"fuel": "Brown coal",  "icon": "bi-hexagon-fill",     "color": "#6b4a2b"},
+    {"fuel": "Gas",         "icon": "bi-fire",             "color": "#b07b46"},
+    {"fuel": "Liquid Fuel", "icon": "bi-droplet-fill",     "color": "#c2683a"},
+    {"fuel": "Hydro",       "icon": "bi-moisture",         "color": "#3f7da6"},
+    {"fuel": "Wind",        "icon": "bi-wind",             "color": "#5a9e5a"},
+    {"fuel": "Solar",       "icon": "bi-sun-fill",         "color": "#e0a82e"},
+    {"fuel": "Battery",     "icon": "bi-battery-full",     "color": "#8e7cc3"},
+    {"fuel": "Biomass",     "icon": "bi-flower1",          "color": "#7a8b4a"},
+    {"fuel": "Other",       "icon": "bi-lightning-charge-fill", "color": "#9a9488"},
 ]
 FUEL_ORDER = [m["fuel"] for m in FUEL_METADATA]
 
@@ -74,7 +74,7 @@ def _fuel_mix(queryset, range_label):
         groups[g["key"]] = {"mw": round(mw, 1), "pct": pct(mw)}
 
     return {
-        "total_mw": round(total, 1),
+        "total_mwh": round(total, 1),
         "range": range_label,
         "renewable_pct": groups["Renewables"]["pct"],
         "coal_pct": groups["Coal"]["pct"],
@@ -89,12 +89,16 @@ def _build_trend(rows, regions):
     buckets = {r: defaultdict(lambda: [0.0, 0.0]) for r in regions}
     for row in rows:
         fuel = row["fuel_type"]
-        if fuel in RENEWABLE_FUELS:
+        # Battery counts toward the renewable line here (its dispatch is
+        # overwhelmingly storing and releasing renewable generation), even
+        # though the headline fuel-mix breakdown keeps it as its own
+        # "storage" group rather than folding it into renewables outright.
+        if fuel in RENEWABLE_FUELS or fuel == "Battery":
             idx = 0
         elif fuel in FOSSIL_FUELS:
             idx = 1
         else:
-            continue  # battery / storage excluded
+            continue
         mw = row["supply_mw"] or 0.0
         day = localtime(row["timestamp"]).strftime("%Y-%m-%d")
         buckets["NEM"][day][idx] += mw
@@ -114,6 +118,33 @@ def _build_trend(rows, regions):
     return series
 
 
+def _build_fuel_daily(rows, regions):
+    """Daily per-fuel-type totals per region over the 7-day mix window."""
+    buckets = {r: defaultdict(lambda: defaultdict(float)) for r in regions}
+    for row in rows:
+        fuel = row["fuel_type"]
+        mwh = row["supply_mw"] or 0.0
+        day = localtime(row["timestamp"]).strftime("%Y-%m-%d")
+        buckets["NEM"][day][fuel] += mwh
+        state = row["state"]
+        if state in buckets:
+            buckets[state][day][fuel] += mwh
+
+    series = {}
+    for region in regions:
+        days = sorted(buckets[region].keys())
+        labels = [_day_label(d) for d in days]
+        fuels_present = sorted({fuel for d in days for fuel in buckets[region][d]})
+        series[region] = {
+            "labels": labels,
+            "fuels": {
+                fuel: [round(buckets[region][d].get(fuel, 0.0)) for d in days]
+                for fuel in fuels_present
+            },
+        }
+    return series
+
+
 def _day_label(iso_day):
     from datetime import datetime
     dt = datetime.strptime(iso_day, "%Y-%m-%d")
@@ -129,6 +160,7 @@ def dashboard(request):
             "region_order": ["NEM"],
             "regions_json": {},
             "trend_json": {},
+            "fuel_daily_json": {},
             "default_region": "NEM",
         })
 
@@ -137,7 +169,7 @@ def dashboard(request):
     trend_start = latest - timedelta(days=DAYS_TREND)
 
     last7 = all_data.filter(timestamp__gt=mix_start)
-    mix_label = "Last 7 days · to " + localtime(latest).strftime("%d %b %Y")
+    mix_label = localtime(latest).strftime("%d %b %Y")
 
     available_states = [s for s in STATE_ORDER if all_data.filter(state=s).exists()]
     region_order = ["NEM"] + available_states
@@ -153,6 +185,10 @@ def dashboard(request):
     )
     trend = _build_trend(list(trend_rows), region_order)
 
+    # ── Per-fuel daily totals over the same 7-day mix window ──
+    mix_rows = last7.values("timestamp", "state", "fuel_type", "supply_mw")
+    fuel_daily = _build_fuel_daily(list(mix_rows), region_order)
+
     # Canonical fuel list for the detailed bars: any fuel nonzero in any region.
     fuel_meta = [
         m for m in FUEL_METADATA
@@ -167,6 +203,7 @@ def dashboard(request):
         "has_data": True,
         "regions_json": regions,
         "trend_json": trend,
+        "fuel_daily_json": fuel_daily,
         "region_order": region_order,
         "group_meta": GROUP_META,
         "fuel_meta": fuel_meta,

@@ -49,6 +49,19 @@
      deficiencies, and it is nowhere near the terracotta reserved for
      constraint. */
   --gas-export:      #3f6e8c;
+
+  /* Per-facility palette for the GPG breakdown chart. Keyed by rank
+     (1 = largest station this window), not by facility identity, since
+     which stations make the top_n cut can change between requests.
+     Sage-to-forest range, same family as the demand bands above, so a
+     reader never has to learn a second colour language on the same page. */
+  --gas-facility-1:     #2d6a2d;
+  --gas-facility-2:     #4a8f4a;
+  --gas-facility-3:     #6ea86e;
+  --gas-facility-4:     #8fae72;
+  --gas-facility-5:     #a9a068;
+  --gas-facility-6:     #7d9a8a;
+  --gas-facility-other: rgba(120, 140, 110, 0.35);
 }
 
 [data-theme='dark'] {
@@ -70,6 +83,14 @@
   --gas-node-demand: #26301c;
 
   --gas-export:      #6ea3c4;
+
+  --gas-facility-1:     #5a9e5a;
+  --gas-facility-2:     #7bb87b;
+  --gas-facility-3:     #9ccb9c;
+  --gas-facility-4:     #b8c48f;
+  --gas-facility-5:     #c9bd85;
+  --gas-facility-6:     #9bb5a5;
+  --gas-facility-other: rgba(150, 170, 140, 0.35);
 }
 
 /* ============================
@@ -80,43 +101,22 @@
    Tagline
    ============================ */
 
+/* Matches Charge Trace's hero treatment exactly (same clamp() values) —
+   scoped to .gasmon rather than changed in the shared .nem-hero rule, so
+   Fuel Mix and Price Lab's smaller headers are untouched. */
+.gasmon .nem-hero h1 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(2.2rem, 5vw, 4.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+
 .gasmon-tagline {
   font-family: 'Playfair Display', Georgia, serif;
   font-style: italic;
-  font-size: 1.15rem;
+  font-size: clamp(1.25rem, 2.6vw, 1.85rem);
   color: var(--accent-color);
-  margin: 0 0 1rem;
-}
-
-/* ============================
-   Release bar
-   ============================ */
-
-.gasmon-release {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem 1.4rem;
-  border-left: 3px solid var(--accent-color);
-  background: var(--bg-secondary);
-  padding: 0.6rem 1.1rem;
-  margin: 1.5rem 0 0.8rem;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-
-.gasmon-release__tag {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 500;
-  font-size: 0.72rem;
-  color: var(--text-primary);
-}
-
-.gasmon-release__flag {
-  margin-left: auto;
-  font-weight: 500;
-  color: var(--accent-warm);
+  margin: -0.3rem 0 1rem;
 }
 
 /* ============================
@@ -179,7 +179,7 @@
 
 .gasmon-thesis__body ul { padding-left: 1.1rem; line-height: 1.75; }
 .gasmon-thesis__body li { margin-bottom: 0.5rem; }
-.gasmon-thesis__body p { line-height: 1.75; }
+.gasmon-thesis__body p { line-height: 1.75; text-align: justify; text-align-last: left; }
 
 .gasmon-thesis__note {
   font-size: 0.85rem;
@@ -189,26 +189,22 @@
   margin-top: 1.2rem;
 }
 
-/* ============================
-   Identity badges
-   ============================ */
-
-/* A visual echo of ChargeTrace's pill row under its tagline — the two
-   projects are close enough in theme now (Charge/Flow, both Trace) that
-   switching between them should read as the same product family. */
-.gasmon-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0 0 1.25rem;
+/* Matches Charge Trace's .bex-kicker pattern: a short topic label above
+   every card's h2, so the two pages read as the same product family.
+   Forest green rather than Charge Trace's terracotta, since this page
+   reserves terracotta exclusively for constraint — see the file header. */
+.gasmon-kicker {
+  margin: 0;
+  color: var(--accent-color);
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 
-.gasmon-badge {
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  padding: 0.3rem 0.85rem;
+.gasmon-card h2 {
+  margin: 0.2rem 0 0.6rem;
+  font-family: 'Playfair Display', Georgia, serif;
 }
 
 /* ============================
@@ -219,6 +215,8 @@
   font-size: 0.95rem;
   color: var(--text-secondary);
   margin: 0 0 1rem;
+  text-align: justify;
+  text-align-last: left;
 }
 
 .gasmon-network-subtitle {
@@ -227,6 +225,18 @@
   letter-spacing: 0.07em;
   color: var(--text-secondary);
   margin: 0 0 0.7rem;
+}
+
+/* Every major section on the page shares this card treatment, matching
+   Charge Trace's toned-down card language (8px radius, tight shadow)
+   rather than the bare, unseparated blocks this page used before. */
+.gasmon-card {
+  padding: 1.5rem 1.65rem;
+  margin: 0 0 1.5rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(26, 46, 26, 0.05);
 }
 
 .gasmon-tiles {
@@ -271,11 +281,32 @@
 }
 
 .gasmon-tile__label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--text-secondary);
-  margin: 0 0 0.35rem;
+  margin: 0 0 0.6rem;
+}
+
+.gasmon-tile__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--bg-tertiary);
+  color: var(--accent-color);
+  font-size: 0.9rem;
+}
+
+.gasmon-tile--headline .gasmon-tile__icon {
+  background: rgba(240, 237, 224, 0.16);
+  color: var(--bg-primary);
 }
 
 /* Large serif figures, matching ChargeTrace's stat numbers — the site's
@@ -348,13 +379,6 @@
   overflow: visible;
 }
 
-/* The network diagram carries labels sized in SVG user units. Left to
-   scale freely with the container, a phone-width viewport would shrink
-   an 860-unit-tall chart to illegible text. A minimum pixel width keeps
-   labels readable and lets `.gasmon-scroll` handle the rest by panning,
-   the same trade the constraint strip already makes at this width. */
-.gasmon-network { min-width: 640px; }
-
 /* A short forward-only constraint file is a compact strip, not a poster.
    JavaScript supplies its natural width; this class prevents the generic
    full-width chart rule from stretching three dates across the page. */
@@ -383,170 +407,13 @@
 /* Demand bands */
 .gasmon-band                { stroke: none; }
 .gasmon-band--lngexport     { fill: var(--gas-band-lng); }
-.gasmon-band--bblarge       { fill: var(--gas-band-large); }
-.gasmon-band--bbgpg         { fill: var(--gas-band-gpg); }
-.gasmon-band--bdist         { fill: var(--gas-band-dist); }
-
-/* ============================
-   Flow network
-   ============================ */
-
-/* Soft, faded regions grouping nodes by state — replaces a literal
-   continent outline that read as "a bit strange". Kept deliberately
-   close to invisible: the brief's own target range (fill 0.025-0.05,
-   stroke 0.10-0.16) so a squint at the chart loses the regions entirely
-   while flows and nodes stay visible — orientation, never content. */
-.gasmon-region {
-  fill: var(--text-primary);
-  fill-opacity: 0.035;
-  stroke: var(--text-primary);
-  stroke-opacity: 0.13;
-  stroke-width: 1px;
-}
-
-.gasmon-region-label {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  fill: var(--text-secondary);
-  opacity: 0.18;
-}
-
-/* Edges are FILLED ribbons (a tapered polygon), not stroked lines: width
-   varies continuously from source to target, which a constant-width
-   stroke cannot do. Colour and opacity are set inline per edge, moving
-   with magnitude alongside width, so a strong flow reads as heavier in
-   three ways rather than width carrying the whole load on its own. */
-.gasmon-flow {
-  stroke: none;
-  transition: opacity 0.15s ease;
-}
-
-/* Where a pipeline delivers to several points the split is allocated,
-   not measured. A faint outline stands in for the dashed stroke a filled
-   ribbon cannot carry, so the distinction survives without a second
-   legend entry beyond "allocated estimate". */
-.gasmon-flow--inferred {
-  stroke: var(--gas-axis);
-  stroke-width: 0.75px;
-  stroke-dasharray: 3 2;
-}
-
-/* The LNG export lane: a distinct, restrained colour — --gas-export, NOT
-   the terracotta reserved for constraint elsewhere on this page — so it
-   reads as its own category rather than an extreme domestic flow, and
-   never as an alarm. */
-.gasmon-flow--export {
-  fill: var(--gas-export);
-  opacity: 0.55;
-}
-
-.gasmon-arrowhead { fill: var(--gas-band-large); }
-.gasmon-arrowhead--export { fill: var(--gas-export); }
-
-/* Dimmed on hover/focus of something else; focused flows and nodes are
-   pulled back to full strength even if a dim class was also applied. */
-.gasmon-dim { opacity: 0.16; }
-.gasmon-focused { opacity: 1; }
-.gasmon-flow.gasmon-focused { filter: none; }
-
-/* Nodes are two circles: a small visible dot sized by area, and a larger
-   invisible one purely for hit-testing, so touch and mouse interaction
-   do not require pixel accuracy on a 4px target. */
-.gasmon-node-hit {
-  fill: transparent;
-  cursor: pointer;
-}
-
-.gasmon-node-dot {
-  stroke: var(--bg-primary);
-  stroke-width: 1.5;
-  pointer-events: none;
-}
-
-.gasmon-node--supply .gasmon-node-dot { fill: var(--gas-band-gpg); }
-.gasmon-node--demand .gasmon-node-dot { fill: var(--gas-node-demand); }
-.gasmon-node--transit .gasmon-node-dot {
-  fill: var(--bg-primary);
-  stroke: var(--gas-axis);
-  stroke-width: 1.5;
-}
-
-.gasmon-node:focus { outline: none; }
-.gasmon-node:focus-visible .gasmon-node-dot { stroke: var(--accent-color); stroke-width: 2.5; }
-
-.gasmon-node-label {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 12px;
-  font-weight: 500;
-  fill: var(--text-primary);
-}
-
-.gasmon-node-value {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 10.5px;
-  fill: var(--text-secondary);
-}
-
-/* A soft halo behind major-hub labels rather than a visible card, so a
-   flow line can pass behind the text without cutting through it. */
-.gasmon-label-halo {
-  fill: var(--bg-primary);
-  opacity: 0.82;
-}
-
-.gasmon-export-note__title {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  fill: var(--gas-export);
-}
-
-.gasmon-export-note__value {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 11px;
-  fill: var(--text-secondary);
-}
-
-/* ============================
-   Network magnitude legend
-   ============================ */
-
-.gasmon-legend-magnitudes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-  margin: 0.5rem 0 1rem;
-}
-
-.gasmon-legend-block {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.gasmon-legend-block__title {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--text-secondary);
-}
-
-.gasmon-legend-svg { width: 180px; height: auto; }
-
-.gasmon-legend-label {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 9.5px;
-  fill: var(--text-secondary);
-}
-
-.gasmon-legend-node {
-  fill: var(--gas-axis);
-  stroke: var(--text-secondary);
-  stroke-width: 1px;
-}
+.gasmon-band--facility-1    { fill: var(--gas-facility-1); }
+.gasmon-band--facility-2    { fill: var(--gas-facility-2); }
+.gasmon-band--facility-3    { fill: var(--gas-facility-3); }
+.gasmon-band--facility-4    { fill: var(--gas-facility-4); }
+.gasmon-band--facility-5    { fill: var(--gas-facility-5); }
+.gasmon-band--facility-6    { fill: var(--gas-facility-6); }
+.gasmon-band--facility-other { fill: var(--gas-facility-other); }
 
 /* Storage: the actual line reads as ink, the seasonal median as a quiet
    dashed reference behind it. The median is context, not a target, so it
@@ -587,6 +454,12 @@
   stroke-width: 1.5;
   stroke-dasharray: 3 2;
 }
+
+/* Flow-balance chart: supply/demand bars, LNG export called out apart
+   from ordinary demand in the same steel blue used for it elsewhere. */
+.gasmon-bar--supply { fill: var(--gas-band-gpg); }
+.gasmon-bar--demand { fill: var(--gas-node-demand); }
+.gasmon-bar--export { fill: var(--gas-export); }
 
 .gasmon-meter {
   display: block;
@@ -646,9 +519,13 @@
 }
 
 .gasmon-swatch--lngexport { background: var(--gas-band-lng); }
-.gasmon-swatch--bblarge   { background: var(--gas-band-large); }
-.gasmon-swatch--bbgpg     { background: var(--gas-band-gpg); }
-.gasmon-swatch--bdist     { background: var(--gas-band-dist); }
+.gasmon-swatch--facility-1 { background: var(--gas-facility-1); }
+.gasmon-swatch--facility-2 { background: var(--gas-facility-2); }
+.gasmon-swatch--facility-3 { background: var(--gas-facility-3); }
+.gasmon-swatch--facility-4 { background: var(--gas-facility-4); }
+.gasmon-swatch--facility-5 { background: var(--gas-facility-5); }
+.gasmon-swatch--facility-6 { background: var(--gas-facility-6); }
+.gasmon-swatch--facility-other { background: var(--gas-facility-other); }
 .gasmon-swatch--green     { background: var(--gas-adequate); }
 .gasmon-swatch--amber     { background: var(--gas-threatened); }
 .gasmon-swatch--red       { background: var(--gas-inadequate); }
@@ -684,9 +561,13 @@
 }
 
 .gasmon-tip__swatch--lngexport { background: var(--gas-band-lng); }
-.gasmon-tip__swatch--bblarge   { background: var(--gas-band-large); }
-.gasmon-tip__swatch--bbgpg     { background: var(--gas-band-gpg); }
-.gasmon-tip__swatch--bdist     { background: var(--gas-band-dist); }
+.gasmon-tip__swatch--facility-1 { background: var(--gas-facility-1); }
+.gasmon-tip__swatch--facility-2 { background: var(--gas-facility-2); }
+.gasmon-tip__swatch--facility-3 { background: var(--gas-facility-3); }
+.gasmon-tip__swatch--facility-4 { background: var(--gas-facility-4); }
+.gasmon-tip__swatch--facility-5 { background: var(--gas-facility-5); }
+.gasmon-tip__swatch--facility-6 { background: var(--gas-facility-6); }
+.gasmon-tip__swatch--facility-other { background: var(--gas-facility-other); }
 
 /* ============================
    Tables and notes
@@ -802,6 +683,8 @@
   color: var(--text-secondary);
   line-height: 1.7;
   margin: 0.4rem 0 1.5rem;
+  text-align: justify;
+  text-align-last: left;
 }
 
 .gasmon-boundary {

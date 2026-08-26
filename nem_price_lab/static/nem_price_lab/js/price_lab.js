@@ -18,7 +18,7 @@
 
   // Set server-side so the control can state its own speed and the page and
   // the template never disagree about it.
-  var CYCLE_SECONDS = window.PLAB_CYCLE_SECONDS || 8;
+  var CYCLE_SECONDS = window.PLAB_CYCLE_SECONDS || 12;
   var CYCLE_MS = CYCLE_SECONDS * 1000;
 
   var currentIndex = Math.max(0, ORDER.indexOf(window.PLAB_DEFAULT_REGION || 'NEM'));
@@ -26,6 +26,7 @@
   var forecastChart = null;
   var historyChart = null;
   var betaChart = null;
+  var performanceHistoryChart = null;
 
   var autoEl = document.getElementById('plab-auto');
   var statusEl = document.getElementById('plab-cycle-status');
@@ -57,6 +58,39 @@
 
   function enabledModels() {
     return toggles.filter(function (t) { return t.checked; }).map(function (t) { return t.value; });
+  }
+
+  // ── Last-week performance shown right on each model toggle ───────────
+  var togglePerfEls = Array.from(document.querySelectorAll('[data-model-perf]'));
+
+  function renderTogglePerf(region) {
+    var rows = (region.performance && region.performance.rows) || [];
+    var byModel = {};
+    rows.forEach(function (row) { byModel[row.model_key] = row; });
+
+    togglePerfEls.forEach(function (el) {
+      var row = byModel[el.dataset.modelPerf];
+      if (!row) {
+        el.textContent = 'not yet scored';
+        el.className = 'plab-toggle__perf plab-skill--flat';
+        return;
+      }
+      if (row.is_baseline) {
+        el.textContent = 'last week: ' + money(row.last_mae);
+        el.className = 'plab-toggle__perf plab-skill--flat';
+        return;
+      }
+      if (row.last_skill === null || row.last_skill === undefined) {
+        el.textContent = 'last week: ' + money(row.last_mae);
+        el.className = 'plab-toggle__perf plab-skill--flat';
+        return;
+      }
+      var sign = row.last_skill > 0 ? '▲ +' : (row.last_skill < 0 ? '▼ ' : '');
+      el.textContent = 'last week: ' + sign + row.last_skill.toFixed(1) + '%';
+      el.className = 'plab-toggle__perf ' + (
+        row.last_skill > 0 ? 'plab-skill--up' : (row.last_skill < 0 ? 'plab-skill--down' : 'plab-skill--flat')
+      );
+    });
   }
 
   // ── Per-chart region badges ─────────────────────────────────────────
@@ -203,6 +237,9 @@
   }
 
   // ── Forecast chart ──────────────────────────────────────────────────
+  // Shows the last completed origin immediately followed by the current one
+  // on one continuous timeline (see _forecast_payload in views.py), so how a
+  // model did last week and what it expects next are both visible at once.
   function renderForecast(region) {
     var canvas = document.getElementById('plab-forecast-chart');
     var note = document.getElementById('plab-forecast-note');
@@ -220,7 +257,9 @@
       return;
     }
 
-    setText('plab-issued', 'Issued Sunday ' + forecast.issued_at);
+    setText('plab-issued', forecast.previous_issued_at
+      ? 'Week of ' + forecast.previous_issued_at + ' reviewed · week of ' + forecast.issued_at + ' ahead'
+      : 'Issued Sunday ' + forecast.issued_at);
 
     var shown = enabledModels();
     var visible = forecast.series.filter(function (s) { return shown.indexOf(s.key) !== -1; });
@@ -273,11 +312,11 @@
     forecastChart = new Chart(canvas.getContext('2d'), {
       type: 'line',
       data: { labels: forecast.labels, datasets: datasets },
-      options: lineOptions('$/MWh', forecast.origin_index)
+      options: lineOptions('$/MWh', forecast.origin_indices)
     });
   }
 
-  function lineOptions(axisLabel, originIndex) {
+  function lineOptions(axisLabel, originIndices) {
     var options = {
       responsive: true,
       maintainAspectRatio: false,
@@ -308,14 +347,17 @@
       }
     };
 
-    if (typeof originIndex === 'number' && originIndex > 0) {
-      options.plugins.annotationLine = { index: originIndex };
+    if (originIndices && originIndices.length) {
+      options.plugins.annotationLine = { indices: originIndices };
     }
     return options;
   }
 
-  // Vertical marker at the forecast origin, drawn by hand so the page does
-  // not need the chartjs annotation plugin for a single line.
+  // One dashed vertical line at the forecast origin, drawn by hand so the
+  // page does not need the chartjs annotation plugin for it. With two
+  // origins the earlier one sits at index 0 (the very start of the chart)
+  // and is skipped below; only the boundary between the week just gone and
+  // the week ahead is ever actually drawn.
   var originMarker = {
     id: 'plabOriginMarker',
     afterDatasetsDraw: function (chart) {
@@ -325,23 +367,28 @@
       var area = chart.chartArea;
       if (!xScale || !area) { return; }
 
-      var x = xScale.getPixelForValue(config.index);
+      var indices = config.indices;
       var ctx = chart.ctx;
-      ctx.save();
-      ctx.beginPath();
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = ink();
-      ctx.moveTo(x, area.top);
-      ctx.lineTo(x, area.bottom);
-      ctx.stroke();
+      indices.forEach(function (index, position) {
+        if (!(index > 0)) { return; }
+        var label = 'forecast origin';
+        var x = xScale.getPixelForValue(index);
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = ink();
+        ctx.moveTo(x, area.top);
+        ctx.lineTo(x, area.bottom);
+        ctx.stroke();
 
-      ctx.setLineDash([]);
-      ctx.font = '11px Inter, system-ui, sans-serif';
-      ctx.fillStyle = ink();
-      ctx.textAlign = 'left';
-      ctx.fillText('forecast origin', x + 5, area.top + 12);
-      ctx.restore();
+        ctx.setLineDash([]);
+        ctx.font = '11px Inter, system-ui, sans-serif';
+        ctx.fillStyle = ink();
+        ctx.textAlign = 'left';
+        ctx.fillText(label, x + 5, area.top + 12 + position * 14);
+        ctx.restore();
+      });
     }
   };
 
@@ -437,6 +484,47 @@
       tr.appendChild(worst);
 
       body.appendChild(tr);
+    });
+  }
+
+  // ── Eight-week performance trend ────────────────────────────────────
+  function renderPerformanceHistory(region) {
+    var canvas = document.getElementById('plab-performance-history-chart');
+    if (!canvas) { return; }
+    if (performanceHistoryChart) { performanceHistoryChart.destroy(); performanceHistoryChart = null; }
+
+    var history = region.performance_history;
+    if (!history || !history.series.length) { return; }
+
+    var datasets = [{
+      label: 'Actual',
+      data: history.actual,
+      borderColor: history.actual_color,
+      backgroundColor: history.actual_color,
+      borderWidth: 3,
+      pointRadius: 3,
+      tension: 0.25,
+      spanGaps: true,
+      order: 0,
+    }];
+    history.series.forEach(function (series) {
+      datasets.push({
+        label: series.label,
+        data: series.values,
+        borderColor: series.color,
+        backgroundColor: series.color,
+        borderWidth: 2,
+        pointRadius: 3,
+        tension: 0.25,
+        spanGaps: true,
+        order: 1,
+      });
+    });
+
+    performanceHistoryChart = new Chart(canvas.getContext('2d'), {
+      type: 'line',
+      data: { labels: history.labels, datasets: datasets },
+      options: lineOptions('Avg settled price ($/MWh)'),
     });
   }
 
@@ -602,9 +690,11 @@
 
     renderBadges(region);
     renderStats(region);
+    renderTogglePerf(region);
     renderForecast(region);
     renderLineup(region);
     renderPerformance(region);
+    renderPerformanceHistory(region);
     renderBetas(region);
     renderHistory(region);
 
@@ -674,15 +764,128 @@
     autoEl.addEventListener('click', toggleAuto);
   }
 
-  // Toggling a model only redraws the forecast chart; nothing else changes.
+  // ── Model-visibility auto-cycle (forecast chart) ────────────────────
+  // Shows one model against Actual at a time. Any manual click on a toggle
+  // - whether it is this cycle running or the reader's own click - stops it
+  // and keeps exactly whatever is checked, rather than reverting to "all".
+  var modelAutoEl = document.getElementById('plab-model-auto');
+  var modelCycleTimer = null;
+  var modelCycleIndex = 0;
+
+  function setModelAutoState(on) {
+    if (!modelAutoEl) { return; }
+    modelAutoEl.classList.toggle('nem-auto--on', on);
+    modelAutoEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+    modelAutoEl.title = on
+      ? 'Cycling through one model at a time. Click to stop.'
+      : 'Paused. Click to cycle through the models one at a time.';
+  }
+
+  function showOnlyModel(index) {
+    toggles.forEach(function (toggle, i) { toggle.checked = i === index; });
+    renderForecast(REGIONS[ORDER[currentIndex]]);
+  }
+
+  function startModelCycle() {
+    setModelAutoState(true);
+    clearInterval(modelCycleTimer);
+    modelCycleTimer = setInterval(function () {
+      modelCycleIndex = (modelCycleIndex + 1) % toggles.length;
+      showOnlyModel(modelCycleIndex);
+    }, CYCLE_MS);
+  }
+
+  function stopModelCycle() {
+    setModelAutoState(false);
+    clearInterval(modelCycleTimer);
+  }
+
+  if (modelAutoEl && toggles.length) {
+    modelAutoEl.addEventListener('click', function () {
+      if (modelAutoEl.classList.contains('nem-auto--on')) {
+        stopModelCycle();
+      } else {
+        showOnlyModel(modelCycleIndex);
+        startModelCycle();
+      }
+    });
+  }
+
+  // A manual click on any toggle - including while the cycle above is
+  // running - stops the cycle and leaves the selection exactly as clicked.
   toggles.forEach(function (toggle) {
     toggle.addEventListener('change', function () {
+      stopModelCycle();
       renderForecast(REGIONS[ORDER[currentIndex]]);
     });
   });
 
+  // ── Model-highlight auto-cycle (eight-week performance trend) ───────
+  // The trend chart always shows every model at once, so cycling here
+  // means highlighting one line at a time rather than hiding the rest.
+  var historyAutoEl = document.getElementById('plab-history-auto');
+  var historyCycleTimer = null;
+  var historyCycleIndex = 0;
+
+  function setHistoryAutoState(on) {
+    if (!historyAutoEl) { return; }
+    historyAutoEl.classList.toggle('nem-auto--on', on);
+    historyAutoEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+    historyAutoEl.title = on
+      ? 'Highlighting one model at a time. Click to stop.'
+      : 'Paused. Click to highlight the models one at a time.';
+  }
+
+  function highlightHistoryModel(index) {
+    if (!performanceHistoryChart) { return; }
+    var datasets = performanceHistoryChart.data.datasets;
+    datasets.forEach(function (dataset, i) {
+      if (i === 0) { return; } // Actual always stays at full strength
+      dataset.borderWidth = (i - 1) === index ? 4 : 1;
+    });
+    performanceHistoryChart.update();
+  }
+
+  function startHistoryCycle() {
+    setHistoryAutoState(true);
+    clearInterval(historyCycleTimer);
+    historyCycleTimer = setInterval(function () {
+      var modelCount = performanceHistoryChart ? performanceHistoryChart.data.datasets.length - 1 : 0;
+      if (!modelCount) { return; }
+      historyCycleIndex = (historyCycleIndex + 1) % modelCount;
+      highlightHistoryModel(historyCycleIndex);
+    }, CYCLE_MS);
+  }
+
+  function stopHistoryCycle() {
+    setHistoryAutoState(false);
+    clearInterval(historyCycleTimer);
+  }
+
+  if (historyAutoEl) {
+    historyAutoEl.addEventListener('click', function () {
+      if (historyAutoEl.classList.contains('nem-auto--on')) {
+        stopHistoryCycle();
+      } else {
+        highlightHistoryModel(historyCycleIndex);
+        startHistoryCycle();
+      }
+    });
+  }
+
   if (window.Chart) { Chart.register(originMarker); }
 
   render();
-  if (window.PLAB_AUTO_CYCLE) { startCycle(); }
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (window.PLAB_AUTO_CYCLE && !reduceMotion) {
+    startCycle();
+  } else {
+    setAutoState(false);
+  }
+  // The model-highlight cycles are opt-in rather than auto-starting: the
+  // forecast chart already opens on a deliberately chosen two-model default
+  // (see model_order's default_on in views.py), and starting a cycle
+  // immediately would hide that before the reader ever saw it.
+  setModelAutoState(false);
+  setHistoryAutoState(false);
 }());

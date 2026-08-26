@@ -7,11 +7,14 @@ document.addEventListener('DOMContentLoaded', function () {
   const groupMeta = get('nem-group-meta');
   const fuelMeta = get('nem-fuel-meta');
   const trend = get('nem-trend-data') || {};
+  const fuelDaily = get('nem-fuel-daily-data') || {};
   if (!regions || !order || !order.length) return;
 
-  const CYCLE_MS = 6000;
+  // Shared across the NEM suite so every auto-cycling dashboard rotates at the same pace.
+  const CYCLE_MS = 12000;
   let cycleTimer = null;
   let trendChart = null;
+  let fuelDailyChart = null;
   let currentIndex = Math.max(0, order.indexOf(window.NEM_DEFAULT_REGION || 'NEM'));
 
   const barsEl = $('nem-bars');
@@ -50,7 +53,7 @@ document.addEventListener('DOMContentLoaded', function () {
     row.className = 'nem-bar';
     row.innerHTML = `
       <div class="nem-bar__label">
-        <span class="nem-bar__icon">${f.icon}</span>
+        <span class="nem-bar__icon" style="background-color:${f.color}1a; color:${f.color}"><i class="bi ${f.icon}"></i></span>
         <span class="nem-bar__name">${f.fuel}</span>
       </div>
       <div class="nem-bar__track">
@@ -73,10 +76,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const r = regions[regionKey];
     if (!r) return;
 
-    $('stat-region').textContent = regionKey;
     const rangeEl = $('nem-mix-range');
     if (rangeEl) rangeEl.textContent = r.range;
-    $('stat-total').textContent = fmt(r.total_mw);
+    $('stat-total').textContent = fmt(r.total_mwh);
     $('stat-renew').textContent = r.renewable_pct + '%';
     $('stat-coal').textContent = r.coal_pct + '%';
     $('stat-gas').textContent = (r.groups.Gas ? r.groups.Gas.pct : 0) + '%';
@@ -96,12 +98,12 @@ document.addEventListener('DOMContentLoaded', function () {
         cell.row.classList.remove('nem-bar--empty');
         cell.fill.style.width = v.pct + '%';
         cell.pct.textContent = v.pct + '%';
-        cell.mw.textContent = fmt(v.mw) + ' MW';
+        cell.mw.textContent = fmt(v.mw) + ' MWh';
       } else {
         cell.row.classList.add('nem-bar--empty');
         cell.fill.style.width = '0%';
         cell.pct.textContent = '0%';
-        cell.mw.textContent = '0 MW';
+        cell.mw.textContent = '0 MWh';
       }
     });
 
@@ -112,6 +114,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     updateTrend(regionKey);
+    updateFuelDaily(regionKey);
   }
 
   // ── 3-month renewable vs fossil line chart ──
@@ -152,6 +155,88 @@ document.addEventListener('DOMContentLoaded', function () {
     trendChart.data.datasets[0].data = t.renewable;
     trendChart.data.datasets[1].data = t.nonrenewable;
     trendChart.update();
+  }
+
+  // ── 7-day per-fuel-type line chart ──
+  const fuelColor = Object.fromEntries(fuelMeta.map(f => [f.fuel, f.color]));
+  const fuelIcon = Object.fromEntries(fuelMeta.map(f => [f.fuel, f.icon]));
+
+  function fuelDailyDatasets(regionKey) {
+    const t = fuelDaily[regionKey] || { labels: [], fuels: {} };
+    return {
+      labels: t.labels,
+      datasets: Object.keys(t.fuels).map(fuel => ({
+        label: fuel,
+        data: t.fuels[fuel],
+        borderColor: fuelColor[fuel] || '#9a9488',
+        backgroundColor: 'transparent',
+        borderWidth: 2.5,
+        pointRadius: 0,
+        tension: 0.3,
+      })),
+    };
+  }
+
+  // A custom legend so each fuel keeps the same icon badge used in the bars
+  // above, rather than Chart.js's plain colour-swatch default. Clicking a
+  // chip toggles that fuel's line, same as a normal Chart.js legend would.
+  function renderFuelDailyLegend(datasets) {
+    const legendEl = $('nem-fuel-daily-legend');
+    if (!legendEl) return;
+    legendEl.innerHTML = '';
+    datasets.forEach((ds, index) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'nem-fuel-daily-legend__item';
+      const swatch = document.createElement('span');
+      swatch.className = 'nem-bar__icon nem-fuel-daily-legend__icon';
+      swatch.style.backgroundColor = `${ds.borderColor}1a`;
+      swatch.style.color = ds.borderColor;
+      swatch.innerHTML = `<i class="bi ${fuelIcon[ds.label] || 'bi-circle-fill'}"></i>`;
+      const name = document.createElement('span');
+      name.textContent = ds.label;
+      item.append(swatch, name);
+      item.addEventListener('click', () => {
+        const meta = fuelDailyChart.getDatasetMeta(index);
+        meta.hidden = meta.hidden === null ? !fuelDailyChart.data.datasets[index].hidden : !meta.hidden;
+        item.classList.toggle('nem-fuel-daily-legend__item--off', !!meta.hidden);
+        fuelDailyChart.update();
+      });
+      legendEl.appendChild(item);
+    });
+  }
+
+  function buildFuelDailyChart(regionKey) {
+    const ctx = $('nem-fuel-daily-chart');
+    if (!ctx || typeof Chart === 'undefined') return;
+    const { labels, datasets } = fuelDailyDatasets(regionKey);
+    fuelDailyChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: { enabled: true },
+        },
+        scales: {
+          x: { ticks: { maxTicksLimit: 7, autoSkip: true, font: { size: 11 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { font: { size: 11 } }, grid: { color: 'rgba(26,46,26,0.06)' } },
+        },
+      },
+    });
+    renderFuelDailyLegend(datasets);
+  }
+
+  function updateFuelDaily(regionKey) {
+    if (!fuelDailyChart) return;
+    const { labels, datasets } = fuelDailyDatasets(regionKey);
+    fuelDailyChart.data.labels = labels;
+    fuelDailyChart.data.datasets = datasets;
+    fuelDailyChart.update();
+    renderFuelDailyLegend(datasets);
   }
 
   function go(index) {
@@ -203,8 +288,15 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // First visit: build the trend chart, render the default region, then auto-cycle.
+  // First visit: build the trend chart, render the default region, then auto-cycle
+  // unless the reader's system says to avoid non-essential motion.
   buildTrendChart(order[currentIndex]);
+  buildFuelDailyChart(order[currentIndex]);
   go(currentIndex);
-  startCycle();
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion) {
+    setAutoState(false);
+  } else {
+    startCycle();
+  }
 });

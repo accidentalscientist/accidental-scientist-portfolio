@@ -9,7 +9,7 @@ Together with `docs/DEPLOYMENT.md`, it forms the complete documentation system. 
 | Field | Current value |
 |---|---|
 | Document owner | Thibault Aymonier-Newman |
-| Last reviewed | 22 August 2026 |
+| Last reviewed | 26 August 2026 |
 | Next monthly review | 7 September 2026 |
 | Repository | `accidentalscientist2025` |
 | Current code version | `2.8.8` |
@@ -263,7 +263,7 @@ Dates below are based on repository history unless explicitly identified as cont
 
 ### Current corpus
 
-The canonical editorial corpus, reviewed on 22 August 2026 and updated to reflect the seven-part restructure below, contains 13 article packages, 22,744 words, 20 supporting notebooks, 13 cover images, and 68 ordered inline figures. Seven articles sit in Energy Systems, three in Data Stories, and three in Human Performance. The package sources are ready for the next publish import; the forecast revision described below is not claimed as live until that import and deployment are completed. Publication dates are deliberate content metadata arranged monthly from 4 August 2025 to 3 August 2026; most of the final editorial work happened in July and August 2026 rather than over that displayed publication interval.
+The canonical editorial corpus, reviewed on 26 August 2026 and updated to reflect the seven-part restructure below, contains 13 article packages, 22,877 words, 20 supporting notebooks, 13 cover images, and 70 ordered inline figures. Seven articles sit in Energy Systems, three in Data Stories, and three in Human Performance. The package sources are ready for the next publish import; the forecast and parkrun revisions described below are not claimed as live until their imports and deployment are completed. Publication dates are deliberate content metadata arranged monthly from 4 August 2025 to 3 August 2026; most of the final editorial work happened in July and August 2026 rather than over that displayed publication interval.
 
 | Published | Article | Pillar | Editorial contribution |
 |---|---|---|---|
@@ -277,7 +277,7 @@ The canonical editorial corpus, reviewed on 22 August 2026 and updated to reflec
 | 2 Mar 2026 | Where the World Is Going: Demography, Prosperity and Economic Resilience | Data Stories | Broadens the portfolio into demography, health, trade, and macroeconomic resilience |
 | 6 Apr 2026 | Fifteen Years of the Premier League: What Sustained Success Looks Like | Human Performance | Makes a failed champions calculation and its historical validation part of the method |
 | 4 May 2026 | The City Inequality Question: What Metropolitan Data Reveals | Data Stories | Treats uneven coverage and repeated measurement as evidence rather than a footnote |
-| 1 Jun 2026 | The Long Run: A Parkrun Record of Progress, Patience and a Mid-2021 Breakthrough | Human Performance | Distinguishes personal-best performance, normal range, age grade, season, and forecast uncertainty |
+| 1 Jun 2026 | The Long Run: A Parkrun Record of Progress, Patience and a Mid-2021 Breakthrough | Human Performance | Uses 156 runs through August 2026 to distinguish personal-best performance, normal range, age grade, season, and forecast uncertainty |
 | 6 Jul 2026 | Bluewater Ascendancy: Teaching Empire: Total War to Care About the Sea | Data Stories | Introduces a personal, principle-led game-design essay supported by implementation evidence |
 | 3 Aug 2026 | Predicting the Premier League Season Through Data Science | Human Performance | Adds a transparent three-engine season forecast in which model disagreement remains visible |
 
@@ -294,7 +294,9 @@ Articles 1 to 11 follow a seven-part house skeleton. **This is the current bindi
 5. **Expanded thesis close**, one heading. Walks back through each of the five findings in one sentence apiece, states the deeper conclusion explicitly, and folds a first-person personal takeaway into the final paragraph without giving it its own heading ("what I find myself watching," "the number I'd want updated first," "I'd rather publish a model that honestly found nothing").
 6. **Methods and original sources.** Names the actual tools used, specifically (pandas, matplotlib, scikit-learn, statsmodels), never "data science techniques" as a placeholder, then lists source notebooks as a plain bullet list.
 
-Bluewater Ascendancy deliberately leaves the five-graphic skeleton behind for a wager, four design principles, implementation archaeology, and a personal reflection: it is personal essay, not data journalism, and forcing the mechanical technical-paragraph-per-graphic pattern onto it would be the wrong fix. It does now share the corpus's thesis-bookend discipline (a stated promise in the opening, the same language echoed in the close) and a genre-appropriate closing section naming its one real tool, RPFM, in place of "Methods and original sources". The 2026/27 Premier League forecast follows its own modelling pipeline instead of the five-graphic pattern (four-source player valuation, historical and squad strength, three named technical engines, model-distance diagnostics, historical champion-points calibration, mixture confidence, a points-only final table) but keeps the same underlying discipline: every graph is followed by a technical paragraph explaining the method before any interpretation begins.
+Bluewater Ascendancy deliberately leaves the five-graphic skeleton behind for a wager, four design principles, implementation archaeology, and a personal reflection: it is personal essay, not data journalism, and forcing the mechanical technical-paragraph-per-graphic pattern onto it would be the wrong fix. It still shares the corpus's thesis-bookend discipline, adds a genre-appropriate evidence-in-one-view board immediately before the reflection, and names its one real tool, RPFM, in place of "Methods and original sources". The 2026/27 Premier League forecast follows its own modelling pipeline instead of the five-graphic pattern (four-source player valuation, historical and squad strength, three named technical engines, model-distance diagnostics, historical champion-points calibration, mixture confidence, a points-only final table) but keeps the same underlying discipline: every graph is followed by a technical paragraph explaining the method before any interpretation begins.
+
+The forecast's extra analytical figures do not remove the synthesis requirement. Its final 2400×3300 board selects five load-bearing views from the larger modelling sequence and restates the opening thesis and closing argument in the same house format as the rest of the analytical series.
 
 The standard form is a default, not a quota. It creates coherence across the analytical series, but future articles should vary section count, evidence shape, and conclusion form when the subject demands it. Repeated devices such as five-view openings, identical synthesis captions, and "taken together" conclusions should not become visible machinery that flattens the author's voice.
 

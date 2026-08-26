@@ -1,3 +1,4 @@
+import bisect
 from datetime import timedelta
 
 from django.db.models import Avg, Count, Max, Min, Q
@@ -20,8 +21,9 @@ DAYS_RECENT = 7
 # How long each region stays on screen while auto-cycling. Slower than the
 # fuel-mix dashboard's 6 seconds because this page carries more to read per
 # region. Published to the template so the control can state its own speed
-# rather than leaving the reader to time it.
-CYCLE_SECONDS = 8
+# rather than leaving the reader to time it. Shared across the NEM suite so
+# every auto-cycling dashboard rotates at the same pace.
+CYCLE_SECONDS = 12
 
 MODEL_COLORS = {
     fc.SEASONAL_NAIVE: '#b84a1a',     # terracotta: the baseline to beat
@@ -97,65 +99,123 @@ def _latest_origin(region):
     )
 
 
-def _forecast_payload(region, origin):
-    """The published week-ahead call, plus a week of context behind it.
+def _forecast_payload(region, origins):
+    """The week before and the week ahead, on one timeline with one dividing
+    line, for one or two origins.
 
-    Actuals are included for any interval that has already cleared, so the
-    chart shows the forecast being overtaken by reality in real time rather
-    than waiting until the week is over.
+    Two origins - the last completed week and the current one - is the
+    normal case: the left half is a fully settled week showing exactly how
+    each model's call compared to what happened, and the right half is the
+    live forecast for the week just started, with actuals filled in as they
+    clear. One dashed line in the middle marks where the current forecast
+    began; there is no separate padding week before that, because the left
+    half's own actual line already gives the chart somewhere to start from.
+    Only a single origin exists before the archive has its first completed
+    week, in which case a week of settled price is added before it instead,
+    so the one forecast segment shown still has something to start from.
     """
-    runs = list(
-        ForecastRun.objects.filter(region=region, issued_at=origin).prefetch_related('points')
-    )
-    if not runs:
+    origins = sorted({o for o in origins if o})
+    runs_by_origin = {}
+    for origin in origins:
+        runs = list(
+            ForecastRun.objects.filter(region=region, issued_at=origin).prefetch_related('points')
+        )
+        if runs:
+            runs_by_origin[origin] = runs
+    origins = sorted(runs_by_origin)
+    if not origins:
         return None
 
-    intervals = sorted({point.interval_end for run in runs for point in run.points.all()})
-    if not intervals:
+    all_intervals = sorted({
+        point.interval_end
+        for runs in runs_by_origin.values()
+        for run in runs
+        for point in run.points.all()
+    })
+    if not all_intervals:
         return None
 
-    context_start = origin - timedelta(days=DAYS_RECENT)
-    actuals = services.price_map(region, context_start, intervals[-1])
+    if len(origins) > 1:
+        context = []
+        actuals = services.price_map(region, origins[0], all_intervals[-1])
+    else:
+        context_start = origins[0] - timedelta(days=DAYS_RECENT)
+        actuals = services.price_map(region, context_start, all_intervals[-1])
+        # A week of settled price before the single origin gives the forecast
+        # somewhere to start from visually, instead of a line beginning in mid-air.
+        context = sorted(i for i in actuals if i <= origins[0])
 
-    # A week of settled price before the origin gives the forecast somewhere
-    # to start from visually, instead of a line beginning in mid-air.
-    context = sorted(i for i in actuals if i <= origin)
-    axis = context + intervals
+    axis = context + all_intervals
+    # Only the boundary between the two weeks is meaningful to draw; a
+    # "marker" at index 0 (the very start of the chart) is skipped by the
+    # chart itself.
+    origin_indices = [
+        len(context) + bisect.bisect_right(all_intervals, origin) for origin in origins
+    ]
+
+    # Merge every origin's points per model into one continuous line. A model
+    # missing a run at one origin (rare, but the archive is never revised)
+    # simply has a gap there rather than breaking the whole series.
+    model_points = {}
+    model_meta = {}
+    for origin in origins:
+        for run in runs_by_origin[origin]:
+            model_points.setdefault(run.model_key, {}).update(
+                dict(run.points.values_list('interval_end', 'predicted_rrp'))
+            )
+            meta = model_meta.setdefault(run.model_key, {
+                'label': fc.MODEL_LABELS.get(run.model_key, run.model_key),
+                'description': fc.MODEL_DESCRIPTIONS.get(run.model_key, ''),
+                'color': MODEL_COLORS.get(run.model_key, '#5a6e52'),
+                'leakage_safe': True,
+                'temperature_source': run.temperature_source,
+            })
+            meta['leakage_safe'] = meta['leakage_safe'] and run.is_leakage_safe
 
     series = []
-    for run in sorted(runs, key=lambda r: fc.MODEL_ORDER.index(r.model_key)
-                      if r.model_key in fc.MODEL_ORDER else 99):
-        predicted = dict(run.points.values_list('interval_end', 'predicted_rrp'))
+    for key in sorted(model_points, key=lambda k: fc.MODEL_ORDER.index(k) if k in fc.MODEL_ORDER else 99):
+        predicted = model_points[key]
+        meta = model_meta[key]
         series.append({
-            'key': run.model_key,
-            'label': fc.MODEL_LABELS.get(run.model_key, run.model_key),
-            'description': fc.MODEL_DESCRIPTIONS.get(run.model_key, ''),
-            'color': MODEL_COLORS.get(run.model_key, '#5a6e52'),
+            'key': key,
+            'label': meta['label'],
+            'description': meta['description'],
+            'color': meta['color'],
             # None across the context window: these lines only exist ahead of the origin.
             'values': [None] * len(context) + [
-                round(predicted[i], 2) if i in predicted else None for i in intervals
+                round(predicted[i], 2) if i in predicted else None for i in all_intervals
             ],
-            'leakage_safe': run.is_leakage_safe,
-            'temperature_source': run.temperature_source,
+            'leakage_safe': meta['leakage_safe'],
+            'temperature_source': meta['temperature_source'],
         })
 
-    reference = runs[0]
-    settled = [i for i in intervals if i in actuals]
+    # "Still running" progress is reported against the latest origin's own
+    # week, not the combined span, so it keeps meaning "how much of the
+    # current forecast has settled" even when a completed week is shown too.
+    latest_origin = origins[-1]
+    latest_intervals = sorted({
+        point.interval_end for run in runs_by_origin[latest_origin] for point in run.points.all()
+    })
+    latest_settled = [i for i in latest_intervals if i in actuals]
+    reference = runs_by_origin[latest_origin][0]
 
     return {
-        'issued_at': origin.astimezone(NEM_TZ).strftime('%d %b %Y'),
-        'issued_at_iso': origin.isoformat(),
+        'issued_at': latest_origin.astimezone(NEM_TZ).strftime('%d %b %Y'),
+        'issued_at_iso': latest_origin.isoformat(),
+        'previous_issued_at': (
+            origins[0].astimezone(NEM_TZ).strftime('%d %b %Y') if len(origins) > 1 else None
+        ),
         'labels': [i.astimezone(NEM_TZ).strftime('%a %d %b %H:%M') for i in axis],
-        'origin_index': len(context),
+        'origin_indices': origin_indices,
         'actual': [
             round(actuals[i], 2) if i in actuals else None for i in axis
         ],
         'actual_color': ACTUAL_COLOR,
         'series': series,
         'horizon_days': reference.horizon_days,
-        'settled_intervals': len(settled),
-        'total_intervals': len(intervals),
-        'complete': len(settled) == len(intervals),
+        'settled_intervals': len(latest_settled),
+        'total_intervals': len(latest_intervals),
+        'complete': len(latest_settled) == len(latest_intervals),
     }
 
 
@@ -201,6 +261,62 @@ def _performance_payload(region):
         'last_week_to': horizon_end.astimezone(NEM_TZ).strftime('%d %b %Y'),
         'average_since': summary['first_origin'].astimezone(NEM_TZ).strftime('%d %b %Y'),
         'weeks': summary['weeks'],
+    }
+
+
+def _performance_history(region, weeks=8):
+    """Average settled price vs each model's average predicted price, per
+    completed week, over the last N weeks.
+
+    The performance table already reduces each week to an error number; this
+    puts the actual price back in as the reference line so a reader can see
+    directly whether a model's predicted level tracks the real one over
+    time, rather than trusting the error metric on faith.
+    """
+    origins = services.completed_origins(region, limit=weeks)
+    if not origins:
+        return None
+    origins = list(reversed(origins))  # oldest first, so the chart reads left to right
+    labels = [origin.astimezone(NEM_TZ).strftime('%d %b') for origin in origins]
+
+    actual_avg = [None] * len(origins)
+    by_model = {key: [None] * len(origins) for key in fc.MODEL_ORDER}
+
+    for index, origin in enumerate(origins):
+        runs = ForecastRun.objects.filter(region=region, issued_at=origin).prefetch_related('points')
+        for run in runs:
+            predictions = dict(run.points.values_list('interval_end', 'predicted_rrp'))
+            if not predictions:
+                continue
+            actuals = services.price_map(region, min(predictions) - fc.INTERVAL, max(predictions))
+            matched = [(value, actuals[i]) for i, value in predictions.items() if i in actuals]
+            if not matched:
+                continue
+            if run.model_key in by_model:
+                by_model[run.model_key][index] = round(
+                    sum(value for value, _ in matched) / len(matched), 2,
+                )
+            if actual_avg[index] is None:
+                actual_avg[index] = round(sum(a for _, a in matched) / len(matched), 2)
+
+    series = [
+        {
+            'key': key,
+            'label': fc.MODEL_LABELS[key],
+            'color': MODEL_COLORS.get(key, '#5a6e52'),
+            'values': by_model[key],
+        }
+        for key in fc.MODEL_ORDER
+        if any(v is not None for v in by_model[key])
+    ]
+    if not series or all(v is None for v in actual_avg):
+        return None
+    return {
+        'labels': labels,
+        'actual': actual_avg,
+        'actual_color': ACTUAL_COLOR,
+        'series': series,
+        'weeks': len(origins),
     }
 
 
@@ -307,6 +423,7 @@ def lab(request):
         latest = services.latest_interval(region)
         origin = _latest_origin(region)
         performance = _performance_payload(region)
+        last_completed = services.completed_origins(region, limit=1)
         payload[region] = {
             'label': REGION_LABELS.get(region, region),
             'short': REGION_SHORT.get(region, region),
@@ -314,8 +431,9 @@ def lab(request):
             'latest': latest.astimezone(NEM_TZ).strftime('%d %b %Y %H:%M') if latest else None,
             'stats': _headline_stats(region, latest) if latest else None,
             'history': _history_series(region, latest) if latest else None,
-            'forecast': _forecast_payload(region, origin) if origin else None,
+            'forecast': _forecast_payload(region, [origin, *last_completed]),
             'performance': performance,
+            'performance_history': _performance_history(region),
             'models': _model_cards(region, performance),
             'betas': _beta_payload(region, origin) if origin else None,
         }

@@ -1,15 +1,29 @@
 (function () {
   'use strict';
 
-  const intervals = JSON.parse(document.getElementById('bex-interval-data').textContent);
-  const opportunity = JSON.parse(document.getElementById('bex-opportunity-data').textContent);
-  const periodData = JSON.parse(document.getElementById('bex-period-data').textContent);
-  const comparisons = JSON.parse(document.getElementById('bex-comparison-data').textContent);
-  const fleetRegions = JSON.parse(document.getElementById('bex-fleet-regions').textContent);
-  const fleetPoints = JSON.parse(document.getElementById('bex-fleet-points').textContent);
-  const marketTrend = JSON.parse(document.getElementById('bex-market-trend').textContent);
-  const config = window.BEX_CONFIG || {};
+  // Re-populated by loadData() every time #bex-content is swapped in, so the
+  // render functions below always draw from whatever is currently in the DOM
+  // rather than a snapshot taken on the very first page load.
+  let intervals, opportunity, periodData, comparisons, fleetRegions, fleetPoints,
+    marketTrend, valueHistory, config;
   const NS = 'http://www.w3.org/2000/svg';
+
+  function readJSON(id, fallback) {
+    const el = document.getElementById(id);
+    return el ? JSON.parse(el.textContent) : fallback;
+  }
+
+  function loadData() {
+    intervals = readJSON('bex-interval-data', []);
+    opportunity = readJSON('bex-opportunity-data', []);
+    periodData = readJSON('bex-period-data', []);
+    comparisons = readJSON('bex-comparison-data', []);
+    fleetRegions = readJSON('bex-fleet-regions', []);
+    fleetPoints = readJSON('bex-fleet-points', []);
+    marketTrend = readJSON('bex-market-trend', []);
+    valueHistory = readJSON('bex-value-history-data', []);
+    config = window.BEX_CONFIG || {};
+  }
 
   function svgNode(name, attrs, text) {
     const node = document.createElementNS(NS, name);
@@ -307,6 +321,44 @@
     host.replaceChildren(svg);
   }
 
+  function renderValueHistory() {
+    const host = document.getElementById('value-history-chart');
+    if (!host || !valueHistory.length) return;
+    const width = 1000, height = 260;
+    const margin = { left: 68, right: 24, top: 22, bottom: 34 };
+    const innerW = width - margin.left - margin.right;
+    const innerH = height - margin.top - margin.bottom;
+    const values = valueHistory.map(row => row.value);
+    const ceiling = Math.max(1, ...values) * 1.08;
+    const floor = Math.min(0, ...values);
+    const svg = svgCanvas(width, height);
+    const x = index => margin.left + index / Math.max(valueHistory.length - 1, 1) * innerW;
+    const y = value => margin.top + (ceiling - value) / (ceiling - floor || 1) * innerH;
+
+    for (let i = 0; i <= 4; i += 1) {
+      const lineY = margin.top + i / 4 * innerH;
+      svg.appendChild(svgNode('line', { x1: margin.left, x2: width - margin.right, y1: lineY, y2: lineY, stroke: '#d8d1c5', 'stroke-width': .7 }));
+      addText(svg, margin.left - 8, lineY + 4, `$${niceNumber(ceiling - i / 4 * (ceiling - floor))}`, 'end');
+    }
+
+    const zeroY = y(0);
+    const areaPoints = valueHistory.map((row, index) => `${x(index).toFixed(2)},${y(row.value).toFixed(2)}`);
+    const area = `M${x(0).toFixed(2)},${zeroY} L${areaPoints.join(' L')} L${x(valueHistory.length - 1).toFixed(2)},${zeroY} Z`;
+    svg.appendChild(svgNode('path', { d: area, fill: 'rgba(40,122,103,0.12)', stroke: 'none' }));
+    const line = valueHistory.map((row, index) => `${index ? 'L' : 'M'}${x(index).toFixed(2)},${y(row.value).toFixed(2)}`).join(' ');
+    svg.appendChild(svgNode('path', { d: line, fill: 'none', stroke: '#287a67', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }));
+
+    const labelStep = Math.max(1, Math.ceil(valueHistory.length / 6));
+    valueHistory.forEach((row, index) => {
+      if (index % labelStep === 0 || index === valueHistory.length - 1) {
+        addText(svg, x(index), height - 10, row.label,
+          index === 0 ? 'start' : index === valueHistory.length - 1 ? 'end' : 'middle');
+      }
+    });
+    addText(svg, margin.left, 13, '$');
+    host.replaceChildren(svg);
+  }
+
   function renderHeatmap() {
     const host = document.getElementById('cycle-heatmap');
     if (!host) return;
@@ -565,15 +617,133 @@
     activate(initialMode);
   }
 
-  wireChartModes('operation', renderPeriodOperation, 'energy');
-  wireChartModes('opportunity', renderPeriodOpportunity, 'dollars');
-  renderDispatch();
-  renderStorage();
-  renderOpportunity();
-  renderHeatmap();
-  renderDonut();
-  renderComparison();
-  renderFleetRegions();
-  renderFleetLandscape();
-  renderMarketTrend();
+  // ── Asset switching without a page reload ───────────────────────────
+  // #bex-content carries every asset/period-dependent element (including
+  // the JSON payloads above); a swap replaces its innerHTML with a fresh
+  // server render of the same view, then re-runs everything below so the
+  // charts, toggles and this switcher itself all pick up the new data.
+  const CYCLE_MS = 12000;
+  let cycleTimer = null;
+  let autoOn = false;
+  let switching = false;
+
+  function fetchAndSwap(assetSlug) {
+    if (switching || !assetSlug) return;
+    const content = document.getElementById('bex-content');
+    if (!content) return;
+    const period = document.querySelector('input[name="period"]');
+    const dateSelect = document.querySelector('#bex-content select[name="date"]');
+    const params = new URLSearchParams({
+      asset: assetSlug,
+      period: period ? period.value : 'week',
+    });
+    if (dateSelect && dateSelect.value) { params.set('date', dateSelect.value); }
+
+    switching = true;
+    content.setAttribute('aria-busy', 'true');
+    fetch(window.location.pathname + '?' + params.toString(), {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
+      .then(response => { if (!response.ok) { throw new Error('Request failed'); } return response.text(); })
+      .then(html => {
+        content.innerHTML = html;
+        const url = new URL(window.location.href);
+        url.searchParams.set('asset', assetSlug);
+        window.history.replaceState(null, '', url);
+        initExplorer();
+      })
+      .catch(() => { /* Leave the current asset on screen rather than a broken swap. */ })
+      .finally(() => {
+        switching = false;
+        content.removeAttribute('aria-busy');
+      });
+  }
+
+  function nextAssetSlug(direction) {
+    const select = document.getElementById('bex-asset-select');
+    if (!select || !select.options.length) return null;
+    const options = Array.from(select.options).map(option => option.value);
+    const index = options.indexOf(select.value);
+    const nextIndex = (index + direction + options.length) % options.length;
+    return options[nextIndex];
+  }
+
+  function setAutoState(on) {
+    const autoEl = document.getElementById('bex-auto');
+    if (!autoEl) return;
+    autoEl.classList.toggle('nem-auto--on', on);
+    autoEl.setAttribute('aria-pressed', on ? 'true' : 'false');
+    autoEl.title = on
+      ? 'Cycling through every battery asset every 12 seconds. Click to stop.'
+      : 'Paused on one asset. Click to cycle through the fleet.';
+  }
+
+  function startCycle() {
+    autoOn = true;
+    setAutoState(true);
+    clearInterval(cycleTimer);
+    cycleTimer = setInterval(() => {
+      const next = nextAssetSlug(1);
+      if (next) { fetchAndSwap(next); }
+    }, CYCLE_MS);
+  }
+
+  function stopCycle() {
+    autoOn = false;
+    setAutoState(false);
+    clearInterval(cycleTimer);
+  }
+
+  function wireSwitcher() {
+    const select = document.getElementById('bex-asset-select');
+    if (select) {
+      select.addEventListener('change', () => {
+        stopCycle();
+        fetchAndSwap(select.value);
+      });
+    }
+
+    // Comparison rows are real links (they work with JS disabled); with JS
+    // on, treat a click the same as picking the asset from the dropdown.
+    document.querySelectorAll('.bex-compare-row').forEach(link => {
+      link.addEventListener('click', event => {
+        const slug = new URL(link.href).searchParams.get('asset');
+        if (!slug) return;
+        event.preventDefault();
+        stopCycle();
+        fetchAndSwap(slug);
+      });
+    });
+
+    const autoEl = document.getElementById('bex-auto');
+    if (autoEl) {
+      autoEl.addEventListener('click', () => {
+        if (autoOn) { stopCycle(); } else { startCycle(); }
+      });
+      setAutoState(autoOn);
+    }
+  }
+
+  // ── Run (or re-run, after a swap) every chart and control ───────────
+  function initExplorer() {
+    loadData();
+    wireChartModes('operation', renderPeriodOperation, 'energy');
+    wireChartModes('opportunity', renderPeriodOpportunity, 'dollars');
+    renderDispatch();
+    renderStorage();
+    renderOpportunity();
+    renderHeatmap();
+    renderDonut();
+    renderValueHistory();
+    renderComparison();
+    renderFleetRegions();
+    renderFleetLandscape();
+    renderMarketTrend();
+    wireSwitcher();
+  }
+
+  initExplorer();
+
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduceMotion) { startCycle(); } else { setAutoState(false); }
 })();

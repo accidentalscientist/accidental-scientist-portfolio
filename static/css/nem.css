@@ -20,6 +20,94 @@
   font-size: 1.05rem;
   line-height: 1.7;
   max-width: 60ch;
+  text-align: justify;
+  text-align-last: left;
+}
+
+/* Project thesis: a collapsible green-tinted panel shared by every NEM
+   suite page, sitting just below the suite nav. ── */
+.nem-thesis {
+  margin: 0 0 1.5rem;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 35%, var(--border-color));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-color) 8%, var(--bg-secondary));
+  overflow: hidden;
+}
+
+.nem-thesis summary {
+  padding: 0.9rem 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+  color: var(--accent-color);
+  font-weight: 600;
+  list-style: none;
+}
+
+.nem-thesis summary::-webkit-details-marker { display: none; }
+.nem-thesis summary::after { content: "+"; font-family: Georgia, serif; font-size: 1.3rem; line-height: 1; }
+.nem-thesis[open] summary::after { content: "\2212"; }
+.nem-thesis summary small { margin-left: auto; color: var(--text-secondary); font-size: 0.72rem; font-weight: 500; }
+
+.nem-thesis__body {
+  padding: 0.1rem 1.1rem 1.1rem;
+  max-width: 900px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.68;
+}
+
+.nem-thesis__body p { margin: 0.7rem 0 0; text-align: justify; text-align-last: left; }
+
+@media (max-width: 620px) {
+  .nem-thesis summary { align-items: flex-start; }
+  .nem-thesis summary small { display: none; }
+}
+
+/* Suite switcher: Fuel Mix / Price Lab / Charge Trace / Flow Trace ── */
+.nem-suite-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0 0 2.25rem;
+  padding: 0.3rem;
+  background: var(--bg-tertiary);
+  border-radius: 10px;
+  width: fit-content;
+}
+
+.nem-suite-tab {
+  padding: 0.55rem 1.3rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-radius: 7px;
+  transition: var(--transition);
+}
+
+.nem-suite-tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+}
+
+.nem-suite-tab--active {
+  background: var(--accent-color);
+  color: #fff;
+}
+
+.nem-suite-tab--active:hover {
+  color: #fff;
+  background: var(--accent-hover);
+}
+
+@media (max-width: 640px) {
+  .nem-suite-tabs { width: 100%; }
+  .nem-suite-tab { flex: 1; text-align: center; padding: 0.55rem 0.6rem; font-size: 0.72rem; }
 }
 
 /* Region selector ─────────────────────────────────────────── */
@@ -265,6 +353,8 @@
   line-height: 1.6;
   margin-bottom: 1.5rem;
   max-width: 70ch;
+  text-align: justify;
+  text-align-last: left;
 }
 
 .nem-trend__note {
@@ -302,7 +392,56 @@
   color: var(--text-primary);
 }
 
-.nem-bar__icon { font-size: 0.95rem; }
+.nem-bar__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+/* Per-fuel-type chart legend: the same icon badge as the bars above rather
+   than Chart.js's plain colour swatch, so a reader recognises each fuel
+   instantly instead of learning a second legend. */
+.nem-fuel-daily-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.nem-fuel-daily-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.nem-fuel-daily-legend__item:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-tertiary);
+}
+
+.nem-fuel-daily-legend__icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.78rem;
+}
+
+.nem-fuel-daily-legend__item--off {
+  opacity: 0.4;
+}
 
 .nem-bar__track {
   height: 12px;

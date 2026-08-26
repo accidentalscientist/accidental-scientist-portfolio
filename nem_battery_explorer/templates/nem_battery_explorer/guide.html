@@ -1,7 +1,7 @@
 {% extends "portfolio/base.html" %}
 {% load static %}
 
-{% block title %}How Grid Batteries Work: A Strategy Guide | ChargeTrace{% endblock %}
+{% block title %}How Grid Batteries Work: A Strategy Guide | Charge Trace{% endblock %}
 {% block meta_description %}A first-principles guide to grid batteries, the Australian NEM, energy arbitrage, FCAS, degradation, opportunity cost and senior battery trading strategy.{% endblock %}
 
 {% block extra_css %}
@@ -10,9 +10,9 @@
 
 {% block content %}
 <div class="bex bex-guide">
-  <a class="bex-guide__back" href="{% url 'nem_battery_explorer:explorer' %}">← Back to ChargeTrace</a>
+  <a class="bex-guide__back" href="{% url 'nem_battery_explorer:explorer' %}">← Back to Charge Trace</a>
   <header class="bex-hero">
-    <p class="journal-eyebrow">ChargeTrace field guide · From first principles to trading strategy</p>
+    <p class="journal-eyebrow">Charge Trace field guide · From first principles to trading strategy</p>
     <h1>How a grid battery really works</h1>
     <p class="bex-guide__dek">A practical introduction to the physical asset, its role in Australia's electricity markets, the economics of stored energy and the questions a senior trading strategist is trying to answer.</p>
     <div class="bex-guide__meta">
@@ -79,11 +79,11 @@
     <p>The fourth layer is comparability. Absolute dollars favour large batteries. A strategist normalises value by MW, MWh, cycle and availability. They compare capture price, charging price, achieved spread, cycling intensity and value per unit of capacity. They separate market opportunity from execution: a battery in a quiet region may trade well but earn less than a poorly executed battery exposed to an extraordinary price spike.</p>
     <p>Finally comes forward strategy. The strategist asks whether new competitors, transmission upgrades, renewable entry or rule changes will alter the revenue stack. A project may perform well today but face declining spreads as several gigawatts connect. Conversely, a network bottleneck, capacity contract or grid-forming requirement may create value that is not visible in historical energy arbitrage.</p>
 
-    <h2>8. How to read ChargeTrace</h2>
+    <h2>8. How to read Charge Trace</h2>
     <p>Start with the selected battery's MW, MWh and duration. Then read dispatch and regional price together: positive output is discharging, negative output is charging. Compare this with the published storage trace to see whether the battery preserved or consumed its energy before major price events.</p>
     <p>The observable value stack combines signed energy dispatch with regional prices and adds gross FCAS enablement value. It excludes contracts, degradation, losses, fees and private operational constraints. The opportunity-capture view asks a narrower question: given public power and energy limits, observed start and end storage, and a 90% efficiency assumption, what could a price-only hindsight schedule have earned? The answer is a benchmark, not estimated lost profit.</p>
     <p>Next, move from the asset to the fleet. Regional coverage shows whether the selected cohort represents the market reasonably. The power-duration landscape distinguishes fast, short-duration assets from larger energy reservoirs. The quarterly growth-versus-cannibalisation chart then shows the structural story: battery activity can rise quickly even while captured spreads and market revenues decline.</p>
-    <p>The best use of ChargeTrace is disciplined curiosity. Ask what happened, why it may have happened, what public evidence supports the explanation and what remains unknowable. That boundary is not a weakness. It is what separates serious market research from an unjustified claim about a participant's intent or profit.</p>
+    <p>The best use of Charge Trace is disciplined curiosity. Ask what happened, why it may have happened, what public evidence supports the explanation and what remains unknowable. That boundary is not a weakness. It is what separates serious market research from an unjustified claim about a participant's intent or profit.</p>
 
     <aside>Primary references: <a href="https://www.aemo.com.au/energy-systems/electricity/national-electricity-market-nem/nem-forecasting-and-planning/forecasting-and-planning-data/generation-information" rel="noopener">AEMO Generation Information</a>, <a href="https://www.aemo.com.au/energy-systems/major-publications/quarterly-energy-dynamics-qed" rel="noopener">Quarterly Energy Dynamics</a>, and the <a href="https://www.aemo.com.au/-/media/files/major-publications/isp/2026/2026-integrated-system-plan-isp.pdf" rel="noopener">2026 Integrated System Plan</a>.</aside>
   </article>

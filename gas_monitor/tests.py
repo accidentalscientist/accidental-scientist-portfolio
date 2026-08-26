@@ -853,14 +853,14 @@ class ThesisAndReleaseTests(TestCase):
         centralised, so this checks each one where it now lives."""
         response = self.client.get(reverse('gas_monitor:monitor'))
         self.assertNotContains(response, 'gasmon-boundary')
-        self.assertContains(response, 'Western Australia')          # network section
+        self.assertContains(response, 'Western Australia')          # flow-balance section
         self.assertContains(response, 'capacity in force')          # utilisation section
-        self.assertContains(response, 'Allocated estimate')         # network legend
+        self.assertContains(response, 'allocated across deliveries')  # largest-flows table caption
 
     def test_the_release_bar_states_cadence_and_currency(self):
         response = self.client.get(reverse('gas_monitor:monitor'))
         self.assertContains(response, 'Runs Mondays at 09:00 Australia/Sydney')
-        self.assertContains(response, 'Not live data')
+        self.assertContains(response, 'Weekly data refresh')
 
     def test_no_range_selector_remains(self):
         """Ranges are now fixed per chart rather than chosen on the page."""
@@ -888,19 +888,20 @@ class ThesisAndReleaseTests(TestCase):
         response = self.client.get(reverse('gas_monitor:monitor'))
         self.assertContains(response, 'History building')
         self.assertContains(response, 'of 90 gas days available')
-        section = response.content.decode().split('class="gasmon-constraints"')[1].split('</section>')[0]
+        section = response.content.decode().split('class="gasmon-constraints gasmon-card"')[1].split('</section>')[0]
         self.assertNotIn('(90 days)', section)
 
-    def test_the_network_payload_carries_nodes_and_regions(self):
-        """The renderer holds no map of its own: geography arrives as
-        state regions computed from the nodes, not a hand-drawn outline."""
+    def test_the_network_payload_carries_nodes_and_edges(self):
+        """The flow-balance chart is a ranked bar chart, not a schematic
+        map, so the payload carries only what it draws: each location's
+        net position and the edges for the largest-flows table."""
         response = self.client.get(reverse('gas_monitor:monitor'))
         network = response.context['network_json']
         self.assertTrue(network['nodes'])
-        self.assertIn('regions', network)
-        for region in network['regions']:
-            self.assertIn('state', region)
-            self.assertIn('r', region)
+        for node in network['nodes']:
+            self.assertIn('net_tj', node)
+            self.assertIn('role', node)
+        self.assertIn('edges', network)
 
 
 class CoverageTests(TestCase):

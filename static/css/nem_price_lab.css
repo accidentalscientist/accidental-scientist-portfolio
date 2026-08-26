@@ -5,39 +5,6 @@
    lives here.
    ============================================================ */
 
-/* ── View switcher between fuel mix and price predictor ── */
-.plab-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  justify-content: center;
-  margin: 0 0 2rem;
-  border-bottom: 1px solid var(--border-color);
-  padding-bottom: 0;
-}
-
-.plab-tab {
-  padding: 0.6rem 1.4rem;
-  font-size: 0.82rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-  transition: var(--transition);
-}
-
-.plab-tab:hover {
-  color: var(--accent-color);
-  border-bottom-color: var(--border-strong);
-}
-
-.plab-tab--active {
-  color: var(--accent-color);
-  border-bottom-color: var(--accent-color);
-  font-weight: 600;
-}
-
 /* ── Headline stats ── */
 .plab-stats .nem-stat__value {
   font-variant-numeric: tabular-nums;
@@ -73,7 +40,8 @@
   margin-top: 1.2rem;
 }
 
-.plab-canvas--betas { height: 340px; }
+.plab-canvas--betas,
+.plab-canvas--history { height: 340px; }
 
 .plab .nem-trend__canvas { height: 340px; }
 
@@ -89,8 +57,26 @@
 @media (max-width: 700px) {
   .plab-canvas { height: 380px; }
   .plab-canvas--betas,
+  .plab-canvas--history,
   .plab .nem-trend__canvas { height: 280px; }
 }
+
+/* ── Auto-cycle buttons that sit beside a heading rather than the region
+   selector: model-visibility cycling above the forecast chart, and the
+   eight-week trend chart's own. Same .plab-auto pill, just inline. ── */
+.plab-toggles__auto {
+  margin-left: 0.75rem;
+  vertical-align: middle;
+}
+
+.plab-subhead-minor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.plab-subhead-minor-row .plab-subhead-minor { margin: 2rem 0 0; }
 
 /* ── Teaching-model caveat ──
    Sits directly under the description rather than floating in its own
@@ -245,9 +231,26 @@
 
 .plab-lineup__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 1rem;
   margin-top: 1.5rem;
+}
+
+@media (max-width: 900px) {
+  .plab-lineup__grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 560px) {
+  .plab-lineup__grid { grid-template-columns: 1fr; }
+}
+
+.plab-subhead-minor {
+  margin: 2rem 0 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
 }
 
 .plab-card {
@@ -343,6 +346,7 @@
    their numbers up across the row. */
 .plab-card__score {
   display: flex;
+  justify-content: space-between;
   gap: 1.1rem;
   margin-top: auto;
   padding-top: 0.8rem;
@@ -394,17 +398,24 @@
    native checkbox is hidden but kept in the DOM for keyboard and screen
    readers, with :focus-visible mirrored onto the pill. */
 .plab-toggles {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
   margin: 1.5rem 0 0;
   padding: 0;
   border: 0;
 }
 
+@media (max-width: 900px) {
+  .plab-toggles { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 560px) {
+  .plab-toggles { grid-template-columns: 1fr; }
+}
+
 .plab-toggles__legend {
-  width: 100%;
+  grid-column: 1 / -1;
   padding: 0;
   margin-bottom: 0.7rem;
   font-size: 0.7rem;
@@ -415,10 +426,10 @@
 }
 
 .plab-toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.9rem;
+  gap: 0.6rem;
+  padding: 0.5rem 0.9rem;
   border: 1px solid var(--border-color);
   border-radius: 3px;
   font-size: 0.78rem;
@@ -428,6 +439,20 @@
   color: var(--text-secondary);
   cursor: pointer;
   transition: all 0.18s ease;
+}
+
+.plab-toggle__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.plab-toggle__perf {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.85;
 }
 
 .plab-toggle:hover {
@@ -499,6 +524,8 @@
   font-size: 0.9rem;
   line-height: 1.65;
   color: var(--text-secondary);
+  text-align: justify;
+  text-align-last: left;
 }
 
 .plab-explainer strong { color: var(--text-primary); }
@@ -677,7 +704,5 @@
 }
 
 @media (max-width: 640px) {
-  .plab-tabs { gap: 0; }
-  .plab-tab { padding: 0.6rem 0.9rem; font-size: 0.75rem; }
   .plab-canvas { min-height: 260px; }
 }

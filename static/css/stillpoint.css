@@ -350,11 +350,14 @@
    fluctuation, because real lungs are never fully still even at rest. A
    soft green glow (::before, below) breathes at the same rhythm, echoing
    the app's own accent colour rather than an unrelated hue. Every keyframe
-   also re-centres the ring (translate(-50%, -50%)) because a running
-   session pins the ring to the exact centre of the viewport (see the
-   sp-focus rules below) rather than letting it sit in normal page flow —
-   is-breathing and that fixed positioning are only ever applied together,
-   so baking the centring into the same transform is safe. */
+   also re-applies translateX(-50%) because a running session pins the ring
+   fixed and horizontally centred (see the sp-focus rules below) rather
+   than letting it sit in normal page flow — is-breathing and that fixed
+   positioning are only ever applied together, so baking the same
+   horizontal centring into the animation's own transform is safe. There's
+   no Y translate here (unlike the old centre-anchored layout) because the
+   ring is now positioned by its top edge, not its centre — adding
+   translateY(-50%) back in would shift it up by half its own height. */
 .stillpoint__ring.is-breathing {
   animation: spBreathRing 24s ease-in-out infinite;
 }
@@ -407,13 +410,13 @@
 }
 
 @keyframes spBreathRing {
-  0%    { transform: translate(-50%, -50%) scale(0.94); }
-  25%   { transform: translate(-50%, -50%) scale(1.07); }
-  37.5% { transform: translate(-50%, -50%) scale(1.058); }
-  50%   { transform: translate(-50%, -50%) scale(1.07); }
-  75%   { transform: translate(-50%, -50%) scale(0.94); }
-  87.5% { transform: translate(-50%, -50%) scale(0.952); }
-  100%  { transform: translate(-50%, -50%) scale(0.94); }
+  0%    { transform: translateX(-50%) scale(0.94); }
+  25%   { transform: translateX(-50%) scale(1.07); }
+  37.5% { transform: translateX(-50%) scale(1.058); }
+  50%   { transform: translateX(-50%) scale(1.07); }
+  75%   { transform: translateX(-50%) scale(0.94); }
+  87.5% { transform: translateX(-50%) scale(0.952); }
+  100%  { transform: translateX(-50%) scale(0.94); }
 }
 
 /* Roughly 40% of the ring's own scale range — a clear pulse, but the ring
@@ -537,6 +540,18 @@
   opacity: 1;
 }
 
+/* The two extremes of the range (2, due west / 60, due east) read as the
+   dial's endpoints, not just two more stops among five — a step up in
+   size marks that, independent of which mark is currently selected. */
+.sp-calmark--edge .sp-calmark__num {
+  font-size: 0.98rem;
+  opacity: 0.68;
+}
+
+.sp-calmark--edge.sp-calmark--active .sp-calmark__num {
+  font-size: 1.08rem;
+}
+
 /* Guided picker */
 .stillpoint__guided {
   min-height: 84px;
@@ -588,20 +603,77 @@ body.is-armed .sp-ring__progress {
 /* Complete: no more 0:00 to stare at. Not a "congratulations" — a quiet,
    settled statement ("Complete for today.") given real weight through
    scale and a soft steady glow on the now-full ring, rather than through
-   exclamation. The pill (now "Begin") sits right underneath, still inside
-   the circle, inviting another sit. */
+   exclamation. The pill below it now reads "Return home" and is the only
+   way out (see the ring's click handler in timer.js) — completion is a
+   dead end on purpose, not a same-click invitation back into another sit. */
 body.is-complete .stillpoint__time {
   display: none;
 }
 
 body.is-complete .stillpoint__phase {
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(1.7rem, 4vw, 2.4rem);
+  font-size: clamp(1.9rem, 4.4vw, 2.7rem);
   letter-spacing: 0.01em;
   text-transform: none;
-  color: var(--text-primary);
-  max-width: 300px;
+  color: var(--accent-color);
+  max-width: 320px;
   animation: spCompleteReveal 1.1s ease both;
+}
+
+/* The quote: a second, quieter line under "Complete for today." — same
+   forest-green family as the headline but smaller and lighter, so the two
+   read as one statement rather than competing for attention. */
+.stillpoint__quote {
+  display: block;
+  margin-top: var(--sp-space-sm);
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(0.95rem, 1.8vw, 1.15rem);
+  line-height: 1.5;
+  color: var(--accent-color);
+  opacity: 0.75;
+  max-width: 300px;
+}
+
+body.is-complete .stillpoint__quote {
+  animation: spCompleteReveal 1.1s ease 0.15s both;
+}
+
+/* "Return home" is the only remaining action on this screen, not one
+   option among several the way "Begin" was — it earns a bit more visual
+   weight than the pill's usual whisper-quiet treatment, without turning
+   it into a button that fights the circle for attention. */
+body.is-complete .stillpoint__pill {
+  font-size: 0.8rem;
+  letter-spacing: 0.24em;
+  opacity: 0.85;
+}
+
+body.is-complete .stillpoint__ring:hover .stillpoint__pill,
+body.is-complete .stillpoint__ring:focus-visible .stillpoint__pill {
+  opacity: 1;
+}
+
+/* Completion is its own quiet screen, not the full instrument again: the
+   same blur-and-dim treatment sp-focus uses on everything except the ring,
+   minus the h1 — "StillPoint" (eyebrow) and "Quieten Your Mind." (h1) are
+   the only header text left standing, alongside the circle itself. Ring
+   stays fully interactive (pointer-events untouched) so the whole circle,
+   not just the "Return home" label, is clickable to leave. */
+body.is-complete .navbar,
+body.is-complete .edge-brick,
+body.is-complete footer,
+body.is-complete .page-mark,
+body.is-complete .stillpoint__guide,
+body.is-complete .stillpoint__modes,
+body.is-complete .stillpoint__calibration-lines,
+body.is-complete .stillpoint__calibration,
+body.is-complete .stillpoint__guided,
+body.is-complete .stillpoint__stats {
+  filter: blur(5px);
+  opacity: 0.35;
+  pointer-events: none;
+  transition: filter 0.6s ease, opacity 0.6s ease;
 }
 
 body.is-complete .sp-ring__progress {
@@ -644,10 +716,72 @@ body.is-complete .stillpoint__ring::before {
    scroll is suppressed for the same reason: the enlarged, fixed-centred
    ring (below) is sized entirely from viewport units, so nothing about a
    running session should ever require scrolling to see in full. */
-body.sp-focus {
+body.sp-focus,
+body.is-complete {
   overflow: hidden;
 }
 
+/* The eyebrow is the one piece of "header" left unblurred while a session
+   runs; on completion the tagline (h1) rejoins it (see the is-complete
+   block near the quote rules above) — both pinned above the fixed ring so
+   a short viewport can never let the enlarged circle paint over them. */
+body.sp-focus .stillpoint__hero,
+body.is-complete .stillpoint__hero {
+  position: relative;
+  z-index: 5;
+}
+
+/* Once a session starts, the ring is pulled out of normal page flow
+   entirely and centred on the viewport itself — not the page, which may
+   be taller than the screen once you count the (now blurred, inert)
+   content above and below it. This is what guarantees "always fits one
+   page": ring size no longer has any relationship to document height, so
+   there is nothing left for the page to scroll to. Completion keeps the
+   same treatment (still just the eyebrow/tagline plus the enlarged ring),
+   so the circle stays the dominant thing on screen through to the next
+   Begin rather than shrinking back down. max(300px, ...) is a floor for
+   narrow phones; the vw/vh/px cap is deliberately short of 100% on every
+   axis — the ring should dominate the screen, not fill it edge to edge.
+   `top` sits a little above true centre (48% vs 50%) specifically so the
+   ring's own top edge lands close under the eyebrow/tagline rather than
+   leaving a visible band of empty space above it. */
+body.sp-focus .stillpoint__ring,
+body.is-complete .stillpoint__ring {
+  position: fixed;
+  left: 50%;
+  z-index: 1;
+  width: max(300px, min(82vw, 67vh, 740px));
+  height: max(300px, min(82vw, 67vh, 740px));
+  transform: translateX(-50%);
+  transition: width 0.5s ease, height 0.5s ease;
+}
+
+/* `top` is a fixed offset, not a viewport percentage, and there's no
+   vertical translate — the ring is anchored by its own top edge, not its
+   centre. That's deliberate: the header's height barely changes with
+   viewport size (both its remaining line and the ring's own vw/vh-based
+   size are set independently of vertical centring), so pinning the top
+   edge a small, constant distance under it is what actually keeps the
+   ring "close to StillPoint" consistently — a percentage-centred ring
+   would drift away from the header on shorter viewports and float with
+   excess space above it on taller ones, which was the original complaint.
+   The two states get different offsets because their header heights
+   differ: sp-focus has already collapsed h1 and the guide down to just
+   the eyebrow line (see above), is-complete keeps h1 (see the quote rules
+   near the top of this file), so it needs a little more clearance. */
+body.sp-focus .stillpoint__ring {
+  top: 210px;
+}
+
+body.is-complete .stillpoint__ring {
+  top: 256px;
+}
+
+/* Running (sp-focus) also blurs h1 — the tagline stays hidden until the
+   session ends, unlike on completion where it's one of the two lines
+   deliberately kept (see the is-complete blur list near the quote rules
+   above), which is why it needs its own selector here rather than sharing
+   is-complete's list wholesale. */
 body.sp-focus .navbar,
 body.sp-focus .edge-brick,
 body.sp-focus footer,
@@ -665,36 +799,39 @@ body.sp-focus .stillpoint__stats {
   transition: filter 0.6s ease, opacity 0.6s ease;
 }
 
-/* The eyebrow is the one piece of "header" left unblurred during a
-   session (see above); pin it above the fixed ring below so a short
-   viewport can never let the enlarged circle paint over it. */
-body.sp-focus .stillpoint__hero {
-  position: relative;
-  z-index: 5;
-}
-
-/* Once a session starts, the ring is pulled out of normal page flow
-   entirely and centred on the viewport itself — not the page, which may
-   be taller than the screen once you count the (now blurred, inert)
-   content above and below it. This is what guarantees "always fits one
-   page": ring size no longer has any relationship to document height, so
-   there is nothing left for the page to scroll to. max(260px, ...) is a
-   floor for narrow phones; the 74vw/68vh/620px cap is deliberately short
-   of 100% on every axis — the ring should dominate the screen, not fill it
-   edge to edge. */
-body.sp-focus .stillpoint__ring {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: 1;
-  width: max(260px, min(74vw, 68vh, 620px));
-  height: max(260px, min(74vw, 68vh, 620px));
-  transform: translate(-50%, -50%);
-  transition: width 0.5s ease, height 0.5s ease;
+/* Fading h1 and the guide toggle to near-invisible (above) still leaves
+   their full box height reserved in the layout, which is what was pushing
+   the ring's fixed top position well clear of the eyebrow instead of
+   letting it sit close beneath it. Collapsing their height too (zero
+   max-height, no margin, clipped overflow) actually reclaims that space —
+   the header shrinks to just the eyebrow line, so the ring can both sit
+   nearer to it and grow larger without spilling past the bottom of the
+   viewport. Kept as separate rules from the blur block above since
+   is-complete's version of this needs a different set (h1 stays, only the
+   guide collapses there). */
+body.sp-focus .stillpoint__hero h1,
+body.sp-focus .stillpoint__guide,
+body.is-complete .stillpoint__guide {
+  max-height: 0;
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
 }
 
 body.sp-focus .stillpoint__time {
-  font-size: clamp(4.8rem, 12vw, 7rem);
+  font-size: clamp(5.5rem, 14vw, 9rem);
+}
+
+/* Cursor auto-hide (running sessions only, see startCursorAutoHide in
+   timer.js): after a few seconds with no pointer movement the cursor
+   disappears rather than sitting idle over the circle. `!important` isn't
+   needed — cursor is inherited, and nothing under body sets its own
+   cursor value except the ring/calmarks, which are pointer-events:none
+   or off-screen during a running session anyway. */
+body.sp-focus.sp-cursor-idle,
+body.sp-focus.sp-cursor-idle .stillpoint__ring {
+  cursor: none;
 }
 
 /* Local session history — no account needed, just localStorage. Sits
@@ -788,4 +925,6 @@ body.sp-focus .stillpoint__time {
   .stillpoint__time { font-size: 3.5rem; }
   .sp-calmark__num { font-size: 0.7rem; }
   .sp-calmark--active .sp-calmark__num { font-size: 0.78rem; }
+  .sp-calmark--edge .sp-calmark__num { font-size: 0.86rem; }
+  .sp-calmark--edge.sp-calmark--active .sp-calmark__num { font-size: 0.94rem; }
 }

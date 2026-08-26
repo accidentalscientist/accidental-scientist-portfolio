@@ -46,32 +46,33 @@
         <div class="stillpoint__readout">
           <span class="stillpoint__time" id="sp-time">15:00</span>
           <span class="stillpoint__phase" id="sp-phase" role="status" aria-live="polite" hidden></span>
+          <span class="stillpoint__quote" id="sp-quote" hidden></span>
           <span class="stillpoint__pill" id="sp-begin">Begin</span>
         </div>
       </button>
 
-      {# ── Master: duration, as calibration marks around the lower arc rather than a row of buttons. Each line starts exactly on the ring's own track (r=110, same viewBox/centre as the ring's SVG above) so it reads as coming out of the circle itself, not a floating decoration. ── #}
+      {# ── Master: duration, as calibration marks across the full lower semicircle — 2 due west, 60 due east, 9/15/30 spaced evenly between — rather than the old tight wedge. Each line starts exactly on the ring's own track (r=110, same viewBox/centre as the ring's SVG above) so it reads as coming out of the circle itself, not a floating decoration. Coordinates are precomputed at 45° steps (180/135/90/45/0), not live trig, so placement is identical across every browser. ── #}
       <svg class="stillpoint__calibration-lines" id="sp-calibration-lines" viewBox="0 0 240 240" aria-hidden="true">
-        <line class="sp-calibration-line" data-min="2" x1="35.7" y1="190.7" x2="25.0" y2="199.7"></line>
-        <line class="sp-calibration-line" data-min="9" x1="73.5" y1="219.7" x2="67.6" y2="232.4"></line>
-        <line class="sp-calibration-line sp-calibration-line--active" data-min="15" x1="120" y1="230" x2="120" y2="244"></line>
-        <line class="sp-calibration-line" data-min="30" x1="166.5" y1="219.7" x2="172.4" y2="232.4"></line>
-        <line class="sp-calibration-line" data-min="60" x1="204.3" y1="190.7" x2="215.0" y2="199.7"></line>
+        <line class="sp-calibration-line" data-min="2" x1="10" y1="120" x2="-2" y2="120"></line>
+        <line class="sp-calibration-line" data-min="9" x1="42.2" y1="197.8" x2="33.7" y2="206.3"></line>
+        <line class="sp-calibration-line sp-calibration-line--active" data-min="15" x1="120" y1="230" x2="120" y2="242"></line>
+        <line class="sp-calibration-line" data-min="30" x1="197.8" y1="197.8" x2="206.3" y2="206.3"></line>
+        <line class="sp-calibration-line" data-min="60" x1="230" y1="120" x2="242" y2="120"></line>
       </svg>
       <div class="stillpoint__calibration" id="sp-calibration" role="group" aria-label="Session length in minutes">
-        <button type="button" class="sp-calmark" data-min="2" style="--sp-cx: 7.9%; --sp-cy: 85.4%;">
+        <button type="button" class="sp-calmark sp-calmark--edge" data-min="2" style="--sp-cx: -5.83%; --sp-cy: 50%;">
           <span class="sp-calmark__num">2</span>
         </button>
-        <button type="button" class="sp-calmark" data-min="9" style="--sp-cx: 26.8%; --sp-cy: 99.9%;">
+        <button type="button" class="sp-calmark" data-min="9" style="--sp-cx: 10.52%; --sp-cy: 89.48%;">
           <span class="sp-calmark__num">9</span>
         </button>
-        <button type="button" class="sp-calmark sp-calmark--active" data-min="15" style="--sp-cx: 50%; --sp-cy: 105%;">
+        <button type="button" class="sp-calmark sp-calmark--active" data-min="15" style="--sp-cx: 50%; --sp-cy: 105.83%;">
           <span class="sp-calmark__num">15</span>
         </button>
-        <button type="button" class="sp-calmark" data-min="30" style="--sp-cx: 73.2%; --sp-cy: 99.9%;">
+        <button type="button" class="sp-calmark" data-min="30" style="--sp-cx: 89.48%; --sp-cy: 89.48%;">
           <span class="sp-calmark__num">30</span>
         </button>
-        <button type="button" class="sp-calmark" data-min="60" style="--sp-cx: 92.1%; --sp-cy: 85.4%;">
+        <button type="button" class="sp-calmark sp-calmark--edge" data-min="60" style="--sp-cx: 105.83%; --sp-cy: 50%;">
           <span class="sp-calmark__num">60</span>
         </button>
       </div>
@@ -114,6 +115,7 @@
   window.STILLPOINT_AUTHENTICATED = {% if request.user.is_authenticated %}true{% else %}false{% endif %};
   window.STILLPOINT_CSRF_TOKEN = "{{ csrf_token }}";
   window.STILLPOINT_SESSIONS_URL = "{% url 'stillpoint:sessions' %}";
+  window.STILLPOINT_HOME_URL = "{% url 'home' %}";
   window.STILLPOINT_BELL_URL = "{% static 'stillpoint/audio/tibetan-bowl_1.mp3' %}";
   window.STILLPOINT_INTERVAL_BELL_URLS = [
     "{% static 'stillpoint/audio/tibetan-bowl_2.mp3' %}",
@@ -121,5 +123,5 @@
     "{% static 'stillpoint/audio/tibetan-bowl_4.mp3' %}"
   ];
 </script>
-<script src="{% static 'stillpoint/js/timer.js' %}?v=15"></script>
+<script src="{% static 'stillpoint/js/timer.js' %}?v=17"></script>
 {% endblock %}
