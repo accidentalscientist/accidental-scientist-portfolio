@@ -1,0 +1,15 @@
+{% comment %}
+  Per-chart asset indicator, matching the Region/Auto badge used on Fuel
+  Mix and Price Lab (nem_price_lab/_showing.html) in look and position, so
+  the whole NEM suite reads as one control once a reader has scrolled past
+  the selector at the top of the page. This fragment is fully re-rendered
+  server-side on every asset swap (see nem_battery_explorer/_content.html),
+  so only the Auto marker's visibility needs a client-side hook.
+{% endcomment %}
+<a class="plab-showing" href="#bex-asset-select" title="Back to the asset selector">
+  <span class="plab-regions__label">Asset</span>
+  <span class="nem-region nem-region--active">{{ selected_asset.name }}</span>
+  <span class="plab-auto plab-auto--static" data-region-badge-auto hidden>
+    <span class="plab-auto__dot" aria-hidden="true"></span> Auto
+  </span>
+</a>

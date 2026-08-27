@@ -1404,6 +1404,20 @@ def system_headline(gas_date=None):
     months = seasonal_months(gas_date)
     recent = gas_date - timedelta(days=8)
 
+    # LNG export draw, the dominant demand and the international link.
+    # Placed first and rendered inverted (see .gasmon-tile--headline in
+    # gas_monitor.css), echoing ChargeTrace's dark "observable gross
+    # value" card in both position and colour — not just colour alone,
+    # which read as an unexplained dark box with nothing marking it as
+    # the headline figure.
+    lng_rows = (FlowObservation.objects
+                .filter(facility__facility_type='LNGEXPORT')
+                .filter(Q(gas_date__month__in=months) | Q(gas_date__gte=recent))
+                .values('gas_date').annotate(tj=Sum('demand_tj')))
+    lng = {row['gas_date']: row['tj'] or 0.0 for row in lng_rows}
+    tiles.append(_tile('lng', 'LNG export draw', lng, gas_date, 'TJ',
+                       'three Curtis Island trains', headline=True))
+
     # Storage, like for like against the same week in other years.
     storage_rows = (FlowObservation.objects
                     .filter(facility__facility_type='STOR', held_in_storage_tj__isnull=False)
@@ -1441,15 +1455,6 @@ def system_headline(gas_date=None):
         flagged.setdefault(gas_date, 0.0)
         tiles.append(_tile('constraint', 'Pipelines flagged', flagged, gas_date,
                            f'of {assessed_today}', 'linepack adequacy, AEMO'))
-
-    # LNG export draw, the dominant demand and the international link.
-    lng_rows = (FlowObservation.objects
-                .filter(facility__facility_type='LNGEXPORT')
-                .filter(Q(gas_date__month__in=months) | Q(gas_date__gte=recent))
-                .values('gas_date').annotate(tj=Sum('demand_tj')))
-    lng = {row['gas_date']: row['tj'] or 0.0 for row in lng_rows}
-    tiles.append(_tile('lng', 'LNG export draw', lng, gas_date, 'TJ',
-                       'three Curtis Island trains', headline=True))
 
     # Gas for power: small in volume, decisive for the electricity price.
     gpg_rows = (FlowObservation.objects

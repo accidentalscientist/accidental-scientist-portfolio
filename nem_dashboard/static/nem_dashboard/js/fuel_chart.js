@@ -23,6 +23,18 @@ document.addEventListener('DOMContentLoaded', function () {
   const autoEl = $('nem-auto');
   const pills = Array.from(document.querySelectorAll('.plab-regions__pills .nem-region'));
 
+  // Per-chart region badges: the selector lives at the top of a long page,
+  // so once a reader has scrolled to a chart they cannot see it. Every
+  // chart repeats the same region-and-auto-state readout instead.
+  const badgeNames = Array.from(document.querySelectorAll('[data-region-badge-name]'));
+  const badgeAutos = Array.from(document.querySelectorAll('[data-region-badge-auto]'));
+
+  function renderBadges(regionKey) {
+    const cycling = !!(autoEl && autoEl.classList.contains('nem-auto--on'));
+    badgeNames.forEach(node => { node.textContent = regionKey; });
+    badgeAutos.forEach(node => { node.hidden = !cycling; });
+  }
+
   const fmt = n => Math.round(n).toLocaleString();
 
   // ── Build static scaffolding once; we only animate values on switch ──
@@ -113,6 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
       p.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
+    renderBadges(regionKey);
     updateTrend(regionKey);
     updateFuelDaily(regionKey);
   }
@@ -253,6 +266,7 @@ document.addEventListener('DOMContentLoaded', function () {
     autoEl.title = on
       ? `Cycling through all ${order.length} regions every ${CYCLE_SECONDS} seconds. Click to stop.`
       : `Paused on one region. Click to cycle through all ${order.length}.`;
+    renderBadges(order[currentIndex]);
   }
 
   function startCycle() {

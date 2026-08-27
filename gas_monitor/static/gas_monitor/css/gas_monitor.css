@@ -169,6 +169,15 @@
   box-shadow: 0 6px 20px rgba(26, 46, 26, 0.05);
 }
 
+/* Every card's own intro/explanatory paragraph, whatever class (or none)
+   it carries. A single short line is unaffected by text-align-last:left,
+   so this is safe to apply broadly rather than hand-adding a class to
+   each one. */
+.gasmon-card > p {
+  text-align: justify;
+  text-align-last: left;
+}
+
 .gasmon-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -647,4 +656,141 @@
 @media (max-width: 700px) {
   .gasmon-table { font-size: 0.85rem; }
   .gasmon-table th, .gasmon-table td { padding: 0.35rem 0.45rem; }
+}
+
+/* ============================
+   Trading strategy guide
+
+   Mirrors ChargeTrace's guide.html layout (nem_battery_explorer's
+   .bex-guide* rules) but themed with this page's own tokens rather than
+   loading another app's stylesheet. Terracotta stays out of it entirely,
+   same as everywhere else on this page — see the file header.
+   ============================ */
+.gasmon-guide-callout {
+  margin: 1rem 0;
+  padding: 1.2rem 1.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  border-radius: 14px;
+  background: var(--text-primary);
+}
+
+.gasmon-guide-callout h2 {
+  margin: 0.12rem 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.55rem;
+  color: var(--bg-primary);
+}
+
+.gasmon-guide-callout p:not(.gasmon-kicker) {
+  max-width: 680px;
+  margin: 0.4rem 0 0;
+  color: var(--bg-primary);
+  opacity: 0.75;
+  font-size: 0.82rem;
+}
+
+.gasmon-guide-callout a {
+  flex: 0 0 auto;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgba(240, 237, 224, 0.28);
+  border-radius: 8px;
+  color: var(--bg-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.gasmon-guide-callout a:hover { background: rgba(240, 237, 224, 0.08); }
+
+.gasmon-guide { max-width: 920px; margin: 0 auto; }
+
+.gasmon-guide__back {
+  display: inline-block;
+  margin: 0.4rem 0 1.2rem;
+  color: var(--accent-color);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.gasmon-guide__dek {
+  max-width: 760px;
+  color: var(--text-secondary);
+  font-size: 1.08rem;
+  line-height: 1.7;
+  text-align: justify;
+  text-align-last: left;
+}
+
+.gasmon-guide__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 1rem 0 2rem;
+}
+
+.gasmon-guide__meta span {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+}
+
+.gasmon-guide__article {
+  color: var(--text-primary);
+  font-family: Georgia, serif;
+  font-size: 1.02rem;
+  line-height: 1.82;
+}
+
+.gasmon-guide__article h2 {
+  margin: 2.4rem 0 0.7rem;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  line-height: 1.15;
+}
+
+.gasmon-guide__article h3 {
+  margin: 1.7rem 0 0.5rem;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.25rem;
+}
+
+.gasmon-guide__article p { margin: 0 0 1rem; text-align: justify; text-align-last: left; }
+
+.gasmon-guide__article aside {
+  margin: 1.4rem 0;
+  padding: 1rem 1.15rem;
+  border-left: 3px solid var(--accent-color);
+  background: var(--bg-secondary);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.gasmon-guide__article dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+  margin: 1.4rem 0;
+  font-family: 'Inter', sans-serif;
+}
+
+.gasmon-guide__article dl div {
+  padding: 0.85rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+
+.gasmon-guide__article dt { color: var(--accent-color); font-weight: 800; }
+.gasmon-guide__article dd { margin: 0.35rem 0 0; color: var(--text-secondary); font-size: 0.8rem; line-height: 1.5; }
+
+@media (max-width: 620px) {
+  .gasmon-guide-callout { align-items: flex-start; flex-direction: column; gap: 1rem; }
+  .gasmon-guide__article dl { grid-template-columns: 1fr; }
 }

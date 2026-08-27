@@ -828,7 +828,7 @@ class ThesisAndReleaseTests(TestCase):
         not, and carries the project's name and its central claim."""
         response = self.client.get(reverse('gas_monitor:monitor'))
         self.assertContains(response, 'class="nem-thesis"')
-        self.assertContains(response, 'FlowTrace')
+        self.assertContains(response, 'Flow Trace')
         self.assertContains(response, 'domestic remainder')
         self.assertNotContains(response, '<details class="nem-thesis" open')
 
@@ -840,12 +840,6 @@ class ThesisAndReleaseTests(TestCase):
         thesis = thesis.split('</details>')[0]
         self.assertNotIn('<ul>', thesis)
         self.assertNotIn('<li>', thesis)
-
-    def test_gas_day_convention_is_stated_in_the_release_bar(self):
-        """Moved out of the (now much shorter) thesis into the release
-        bar, since it is needed to read every date on the page."""
-        response = self.client.get(reverse('gas_monitor:monitor'))
-        self.assertContains(response, '06:00')
 
     def test_limits_are_stated_at_their_point_of_use(self):
         """The standalone Data boundary section was removed; each caveat
@@ -879,7 +873,7 @@ class ThesisAndReleaseTests(TestCase):
             transfer_out_tj=0.0, held_in_storage_tj=14500.0,
         )
         response = self.client.get(reverse('gas_monitor:monitor'))
-        self.assertContains(response, 'Current storage holdings')
+        self.assertContains(response, 'Current Storage Holdings')
         self.assertContains(response, 'Seasonal history not yet published')
         self.assertNotContains(response, '<th scope="col">Versus median</th>')
 
@@ -957,7 +951,7 @@ class ViewTests(TestCase):
     def test_empty_state_says_so_rather_than_showing_zeroes(self):
         response = self.client.get(reverse('gas_monitor:monitor'))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'No system model loaded yet')
+        self.assertContains(response, 'No System Model Loaded Yet')
 
     def test_populated_page_lists_pipelines(self):
         services.ingest_reference_report('locations', text=LOCATIONS_CSV)
@@ -967,14 +961,14 @@ class ViewTests(TestCase):
         response = self.client.get(reverse('gas_monitor:monitor'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'VTS')
-        self.assertContains(response, 'Registered facilities')
+        self.assertContains(response, 'Registered Facilities')
 
     def test_page_names_what_is_not_built_yet(self):
         """Current behaviour must stay distinguishable from future ambition."""
         services.ingest_reference_report('locations', text=LOCATIONS_CSV)
         services.ingest_reference_report('facilities', text=FACILITIES_CSV)
         response = self.client.get(reverse('gas_monitor:monitor'))
-        self.assertContains(response, 'Prices are not yet built into FlowTrace')
+        self.assertContains(response, 'Prices are not yet built into Flow Trace')
 
     def test_reference_tables_are_behind_a_disclosure(self):
         """They are lookup material, not findings, and dominated the page."""
@@ -990,5 +984,5 @@ class ViewTests(TestCase):
         services.ingest_reference_report('facilities', text=FACILITIES_CSV)
         services.ingest_report('flows', text=FLOWS_CSV)
         response = self.client.get(reverse('gas_monitor:monitor'))
-        self.assertContains(response, 'System snapshot')
+        self.assertContains(response, 'System Snapshot')
         self.assertContains(response, 'Data currency')

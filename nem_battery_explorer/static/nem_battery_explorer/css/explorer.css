@@ -179,19 +179,19 @@
 .bex-source a { color: var(--bex-green); }
 .bex-guide-callout { margin: 1rem 0; padding: 1.2rem 1.35rem; display: flex; align-items: center; justify-content: space-between; gap: 2rem; border-radius: 14px; background: var(--bex-ink); color: #fffaf0; }
 .bex-guide-callout h2 { margin: .12rem 0; font-family: "Playfair Display", Georgia, serif; font-size: 1.55rem; }
-.bex-guide-callout p:not(.bex-kicker) { max-width: 680px; margin: .4rem 0 0; color: rgba(255,250,240,.7); font-size: .82rem; }
+.bex-guide-callout p:not(.bex-kicker) { max-width: 680px; margin: .4rem 0 0; color: rgba(255,250,240,.7); font-size: .82rem; text-align: justify; text-align-last: left; }
 .bex-guide-callout a { flex: 0 0 auto; padding: .7rem .9rem; border: 1px solid rgba(255,255,255,.28); border-radius: 8px; color: #fffaf0; font-size: .8rem; font-weight: 700; text-decoration: none; }
 .bex-guide-callout a:hover { background: rgba(255,255,255,.08); }
 
 .bex-guide { max-width: 920px; margin: 0 auto; }
 .bex-guide__back { display: inline-block; margin: .4rem 0 1.2rem; color: var(--bex-green); font-size: .8rem; font-weight: 700; text-decoration: none; }
-.bex-guide__dek { max-width: 760px; color: var(--bex-muted); font-size: 1.08rem; line-height: 1.7; }
+.bex-guide__dek { max-width: 760px; color: var(--bex-muted); font-size: 1.08rem; line-height: 1.7; text-align: justify; text-align-last: left; }
 .bex-guide__meta { display: flex; flex-wrap: wrap; gap: .45rem; margin: 1rem 0 2rem; }
 .bex-guide__meta span { padding: .4rem .6rem; border: 1px solid var(--bex-line); border-radius: 999px; color: var(--bex-muted); font-size: .7rem; }
 .bex-guide__article { color: var(--bex-ink); font-family: Georgia, serif; font-size: 1.02rem; line-height: 1.82; }
 .bex-guide__article h2 { margin: 2.4rem 0 .7rem; font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.6rem, 3vw, 2.2rem); line-height: 1.15; }
 .bex-guide__article h3 { margin: 1.7rem 0 .5rem; font-family: "Playfair Display", Georgia, serif; font-size: 1.25rem; }
-.bex-guide__article p { margin: 0 0 1rem; }
+.bex-guide__article p { margin: 0 0 1rem; text-align: justify; text-align-last: left; }
 .bex-guide__article aside { margin: 1.4rem 0; padding: 1rem 1.15rem; border-left: 3px solid var(--bex-green); background: var(--bex-paper); font-family: Inter, sans-serif; font-size: .84rem; line-height: 1.65; }
 .bex-guide__article dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; margin: 1.4rem 0; font-family: Inter, sans-serif; }
 .bex-guide__article dl div { padding: .85rem; border: 1px solid var(--bex-line); border-radius: 10px; background: var(--bex-card); }

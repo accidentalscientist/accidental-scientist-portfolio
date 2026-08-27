@@ -377,6 +377,9 @@
   font-style: italic;
   opacity: 0.85;
   margin-top: 0.2rem;
+  max-width: 70ch;
+  text-align: justify;
+  text-align-last: left;
 }
 
 .nem-trend__canvas {

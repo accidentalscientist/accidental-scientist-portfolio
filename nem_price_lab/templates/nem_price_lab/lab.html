@@ -29,7 +29,7 @@
     <div class="nem-thesis__body">
       <p>Most public commentary on wholesale electricity prices is explained after the fact, once the number is already known. The Price Lab tests the harder, honest version of that claim: publish a call every Sunday, before the week happens, and score it against what actually cleared the following Sunday. A forecast that is only ever discussed in hindsight is not really a forecast.</p>
       <p>Six models compete on the same public price and temperature history, ordered from a naive baseline through to a neural network, and each has to beat the ones below it to justify its own complexity. This is a teaching model built on public NEM data, not a trading signal: it is not revised after publication, and it is not financial advice.</p>
-      <p>The point is not to claim a superior forecast. It is to make the comparison itself transparent — the same baseline, the same scoring, the same archive of every past call — so a reader can see exactly how much a more elaborate model actually buys over the simplest possible guess, week after week.</p>
+      <p>The point is not to claim a superior forecast. It is to make the comparison itself transparent: the same baseline, the same scoring, the same archive of every past call, so a reader can see exactly how much a more elaborate model actually buys over the simplest possible guess, week after week.</p>
     </div>
   </details>
 
@@ -81,7 +81,7 @@ python manage.py run_price_forecast</pre>
 
     {# ── Headline price character, last 7 days ── #}
     <div class="nem-trend__head">
-      <h2 class="nem-subhead">Price character <span class="nem-subhead__region" id="plab-region-label">NEM</span></h2>
+      <h2 class="nem-subhead">Price Character <span class="nem-subhead__region" id="plab-region-label">NEM</span></h2>
     </div>
     <section class="nem-stats plab-stats">
       <div class="nem-stat">
@@ -109,14 +109,13 @@ python manage.py run_price_forecast</pre>
     {# ── The forecast ── #}
     <section class="plab-forecast">
       <div class="nem-trend__head">
-        <h2 class="nem-subhead">The week ahead</h2>
+        <h2 class="nem-subhead">The Week Ahead</h2>
         <span class="nem-window__pill nem-window__pill--alt" id="plab-issued">–</span>
       </div>
 
       <p class="nem-trend__intro">
         Forecasts run from Sunday to Sunday. Each one is fixed at its origin and never revised.
         Solid black is what actually cleared.
-        <span class="nem-trend__note">(30-minute intervals, NEM time, a fixed UTC+10 with no daylight saving.)</span>
       </p>
 
       <div class="plab-note" id="plab-forecast-note" hidden></div>
@@ -154,13 +153,12 @@ python manage.py run_price_forecast</pre>
     {# ── All six models, side by side ── #}
     <section class="plab-lineup">
       <div class="nem-trend__head">
-        <h2 class="nem-subhead">The six models</h2>
+        <h2 class="nem-subhead">The Six Models</h2>
         {% include "nem_price_lab/_showing.html" %}
       </div>
       <p class="nem-trend__intro">
         Ordered cheapest to most elaborate. Each rung has to beat the ones below it to justify
         existing, and the scores shown are for the region above.
-        <span class="nem-trend__note">(Full specifications and fitting procedures are in the project's model reference document.)</span>
       </p>
       <div class="plab-lineup__grid" id="plab-lineup"></div>
     </section>
@@ -180,7 +178,7 @@ python manage.py run_price_forecast</pre>
       </p>
 
       <div class="plab-explainer">
-        <p class="plab-explainer__title">What "skill" means</p>
+        <p class="plab-explainer__title">What "Skill" Means</p>
         <p>
           Skill compares a model against the baseline of simply assuming this week repeats last
           week. <strong>+19.7% skill means the model's average error was 19.7% smaller than the
@@ -218,7 +216,7 @@ python manage.py run_price_forecast</pre>
       </p>
 
       <div class="plab-subhead-minor-row">
-        <h3 class="plab-subhead-minor">Eight-week performance trend</h3>
+        <h3 class="plab-subhead-minor">Eight-Week Performance Trend</h3>
         <button type="button" class="plab-auto" id="plab-history-auto" aria-pressed="false">
           <span class="plab-auto__dot" aria-hidden="true"></span> Auto
         </button>
@@ -236,7 +234,7 @@ python manage.py run_price_forecast</pre>
     {# ── The fitted coefficients, charted and tabulated ── #}
     <section class="plab-betas">
       <div class="nem-trend__head">
-        <h2 class="nem-subhead">What the model actually learned</h2>
+        <h2 class="nem-subhead">What the Model Actually Learned</h2>
         {% include "nem_price_lab/_showing.html" %}
       </div>
       <p class="nem-trend__intro">
@@ -277,7 +275,7 @@ python manage.py run_price_forecast</pre>
     {# ── Ninety days of settled price ── #}
     <section class="nem-trend plab-history">
       <div class="nem-trend__head">
-        <h2 class="nem-subhead">Where the price has been</h2>
+        <h2 class="nem-subhead">Where the Price Has Been</h2>
         <span class="nem-window__pill nem-window__pill--alt">Last {{ history_days }} days</span>
         {% include "nem_price_lab/_showing.html" %}
       </div>

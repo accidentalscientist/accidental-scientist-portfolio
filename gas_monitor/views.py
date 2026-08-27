@@ -174,3 +174,7 @@ def monitor(request):
             'history_complete': constraints['history_complete'],
         } if constraints else None,
     })
+
+
+def guide(request):
+    return render(request, 'gas_monitor/guide.html')

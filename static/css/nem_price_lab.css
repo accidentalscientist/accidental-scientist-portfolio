@@ -129,12 +129,15 @@
 }
 
 /* Running: solid border and the warm accent, matching the fuel-mix
-   dashboard's existing "auto is live" language. */
+   dashboard's existing "auto is live" language. !important is deliberate
+   here: this state must always win over the base .plab-auto rule above
+   regardless of what other modifier classes (e.g. the legacy
+   .nem-auto--on) an auto button also carries. */
 .plab-auto[aria-pressed='true'] {
-  border-style: solid;
-  border-color: var(--accent-warm);
-  color: var(--accent-warm);
-  background: var(--accent-warm-bg);
+  border-style: solid !important;
+  border-color: var(--accent-warm) !important;
+  color: var(--accent-warm) !important;
+  background: var(--accent-warm-bg) !important;
 }
 
 .plab-auto:focus-visible {
@@ -190,7 +193,9 @@
 .plab-showing {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.45rem;
+  row-gap: 0.3rem;
   margin-left: auto;
   text-decoration: none;
 }
@@ -198,12 +203,28 @@
 .plab-showing .plab-regions__label { margin-right: 0; }
 
 /* Read-only copies of the interactive controls: same look, no pointer
-   affordance beyond the jump-back link. */
+   affordance beyond the jump-back link. Region codes are short and never
+   need this, but Charge Trace repeats the same badge for battery asset
+   names, some of which run to 30+ characters (three "Melbourne Renewable
+   Energy Hub" units differing only in their last two characters, so
+   truncating with an ellipsis would make them indistinguishable). Letting
+   the name wrap onto its own lines, with the Auto marker never shrinking
+   or wrapping mid-word, keeps every case readable without special-casing
+   which page is showing it. */
+.plab-showing .nem-region--active {
+  max-width: 220px;
+  white-space: normal;
+  line-height: 1.3;
+  text-align: center;
+}
+
 .plab-showing .nem-region--active,
 .plab-showing .plab-auto {
   cursor: inherit;
   pointer-events: none;
 }
+
+.plab-showing .plab-auto { flex-shrink: 0; }
 
 .plab-showing:hover .plab-regions__label { color: var(--accent-color); }
 
@@ -635,6 +656,9 @@
   font-size: 0.85rem;
   line-height: 1.6;
   color: var(--text-secondary);
+  max-width: 70ch;
+  text-align: justify;
+  text-align-last: left;
 }
 
 /* ── Boundaries ── */

@@ -28,7 +28,7 @@
     </summary>
     <div class="nem-thesis__body">
       <p>Recent generation mix is a genuinely useful fact about the grid, but only once it is handled honestly. A headline renewable share that quietly sums a whole year of history looks current and market-wide while actually hiding both the season it was measured in and the states it happened to include. Fuel Mix exists to bound that number properly before showing it.</p>
-      <p>Every figure here is stated against an explicit period — the last seven days for the headline mix, roughly three months for the renewables-versus-fossil trend — expressed in correct energy units (MWh, not MW), and separated cleanly from the longer structural trend so a short-term swing is never mistaken for a change in the grid's direction. Battery storage is labelled as storage, not renewable generation, because it discharges energy rather than creating it.</p>
+      <p>Every figure here is stated against an explicit period: the last seven days for the headline mix, roughly three months for the renewables-versus-fossil trend. Each is expressed in correct energy units (MWh, not MW), and separated cleanly from the longer structural trend, so a short-term swing is never mistaken for a change in the grid's direction. Battery storage is labelled as storage, not renewable generation, because it discharges energy rather than creating it.</p>
       <p>The aim is market literacy, not a live feed. Data refresh weekly from AEMO's Dispatch SCADA and Generation Information register, and the page says so plainly rather than implying a real-time view it cannot honestly claim.</p>
     </div>
   </details>
@@ -95,14 +95,18 @@
     </section>
 
     {# ── Detailed fuel breakdown ── #}
-    <h2 class="nem-subhead">By fuel type · last 7 days</h2>
+    <div class="nem-trend__head">
+      <h2 class="nem-subhead">By Fuel Type · Last 7 Days</h2>
+      {% include "nem_dashboard/_showing.html" %}
+    </div>
     <section class="nem-bars" id="nem-bars"></section>
 
     {# ── 7-day trend: each fuel type day by day ── #}
     <section class="nem-trend">
       <div class="nem-trend__head">
-        <h2 class="nem-subhead">Each fuel type, day by day</h2>
+        <h2 class="nem-subhead">Each Fuel Type, Day by Day</h2>
         <span class="nem-window__pill nem-window__pill--alt">Last 7 days</span>
+        {% include "nem_dashboard/_showing.html" %}
       </div>
       <p class="nem-trend__intro">
         Daily generation for every fuel type over the same 7-day window as the mix above.
@@ -116,8 +120,9 @@
     {# ── 3-month trend: renewables vs the rest ── #}
     <section class="nem-trend">
       <div class="nem-trend__head">
-        <h2 class="nem-subhead">Renewables vs fossil fuels</h2>
+        <h2 class="nem-subhead">Renewables vs Fossil Fuels</h2>
         <span class="nem-window__pill nem-window__pill--alt">Last 3 months</span>
+        {% include "nem_dashboard/_showing.html" %}
       </div>
       <p class="nem-trend__intro">
         Daily generation over roughly three months, two lines competing for the grid.

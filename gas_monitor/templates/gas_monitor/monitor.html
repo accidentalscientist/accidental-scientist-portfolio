@@ -1,15 +1,15 @@
 {% extends "portfolio/base.html" %}
 {% load humanize static %}
 
-{% block title %}FlowTrace: Accidental Scientist{% endblock %}
-{% block meta_description %}FlowTrace: how production, pipelines, storage and demand interact across Australia's east coast gas system, built from the AEMO Gas Bulletin Board.{% endblock %}
+{% block title %}Flow Trace: Accidental Scientist{% endblock %}
+{% block meta_description %}Flow Trace: how production, pipelines, storage and demand interact across Australia's east coast gas system, built from the AEMO Gas Bulletin Board.{% endblock %}
 
 {% block content %}
 <div class="nem gasmon">
 
   <header class="nem-hero">
     <p class="journal-eyebrow">NEM Dashboard · east-coast gas</p>
-    <h1>FlowTrace</h1>
+    <h1>Flow Trace</h1>
     <p class="nem-hero__subtitle">Australia's east coast gas flow monitor</p>
     <p class="nem-hero__intro">
       How production, pipelines, storage, demand and short-term prices interact across
@@ -23,18 +23,18 @@
   {% if picture %}
     <div class="nem-window">
       <span class="nem-window__pill">Weekly data refresh</span>
-      <span class="nem-window__range">Runs Mondays at 09:00 Australia/Sydney · published through gas day {{ picture.gas_date }} · one gas day runs 06:00–06:00 AEST</span>
+      <span class="nem-window__range">Runs Mondays at 09:00 Australia/Sydney · published through gas day {{ picture.gas_date }}</span>
     </div>
   {% endif %}
 
   <details class="nem-thesis">
     <summary>
-      <span><strong>Project thesis</strong> · what FlowTrace is testing</span>
+      <span><strong>Project thesis</strong> · what Flow Trace is testing</span>
       <small>Read the thesis</small>
     </summary>
     <div class="nem-thesis__body">
       <p>
-        FlowTrace measures a contradiction in Australia's east coast gas system: the country
+        Flow Trace measures a contradiction in Australia's east coast gas system: the country
         exports most of its gas from one coast while the far end of the same pipeline network
         struggles to keep Melbourne warm in winter. Built from the operator's own public data, it
         tracks where gas is produced, where it moves, and when the network is running against its
@@ -42,7 +42,7 @@
       </p>
       <p>
         Three things stand out so far. LNG export accounts for the large majority of all end-use
-        gas — generation, the subject of most energy-transition commentary, is a fraction of it,
+        gas: generation, the subject of most energy-transition commentary, is a fraction of it,
         though still enough to set a floor under electricity prices. The pipelines feeding Curtis
         Island have been flagged as threatened on nearly every day for months, a structural
         condition rather than a passing event. And stress is regional: storage in one state can sit
@@ -52,8 +52,8 @@
       <p>
         The wider claim: whenever a domestic market is joined to a global one by an export
         terminal, the domestic remainder pays a cost worth measuring directly rather than assuming
-        away. Prices are not yet built into FlowTrace, so its commercial half — what that cost
-        actually is — remains the next piece of work. Source: AEMO Gas Bulletin Board, fetched from
+        away. Prices are not yet built into Flow Trace, so its commercial half (what that cost
+        actually is) remains the next piece of work. Source: AEMO Gas Bulletin Board, fetched from
         nemweb; this is a research view, not market advice.
       </p>
     </div>
@@ -62,7 +62,7 @@
   {% if not summary %}
 
     <div class="nem-empty">
-      <h2>No system model loaded yet</h2>
+      <h2>No System Model Loaded Yet</h2>
       <p>
         The Bulletin Board's reports have not been ingested into this environment. Run
         <code>manage.py ingest_gbb_flows --weekly</code>, or trigger a refresh from the admin
@@ -75,8 +75,8 @@
     {# ── Snapshot: current state against eight years of the same week ── #}
     {% if headline %}
       <section class="gasmon-headline gasmon-card">
-        <p class="gasmon-kicker">Current state</p>
-        <h2>System snapshot · {{ headline.gas_date }}</h2>
+        <p class="gasmon-kicker">Current State</p>
+        <h2>System Snapshot · {{ headline.gas_date }}</h2>
         <p class="gasmon-lede">
           Each figure sits against the same week in every other year on record, because a level
           without history is not a finding.
@@ -112,18 +112,27 @@
       </section>
     {% endif %}
 
+    <aside class="gasmon-guide-callout">
+      <div>
+        <p class="gasmon-kicker">Build the Foundations</p>
+        <h2>New to the East Coast Gas Market?</h2>
+        <p>Read the field guide from pipelines and linepack through the Gas Bulletin Board, the LNG export link and the questions a gas market analyst asks.</p>
+      </div>
+      <a href="{% url 'gas_monitor:guide' %}">Read the gas trading strategy guide →</a>
+    </aside>
+
     {% if demand %}
       <section class="gasmon-demand gasmon-card">
         <p class="gasmon-kicker">Generation</p>
-        <h2>Gas-powered generation, by station</h2>
+        <h2>Gas-Powered Generation, by Station</h2>
         <p>
           Demand from the {{ demand.station_count }} gas power stations on the network,
           {{ demand.start }} to {{ demand.end }} (90 days), broken out by facility rather than
           collapsed into one aggregate line. The largest stations by total demand this window are
           named individually; the rest are summed into "Other stations" so smaller generators are
-          not silently dropped from the total — every one of them is still listed by name below.
-          This is the demand that the thesis says sets a floor under electricity prices — a gas
-          plant only runs when its fuel cost clears the market price it would earn.
+          not silently dropped from the total, and every one of them is still listed by name
+          below. This is the demand that the thesis says sets a floor under electricity prices: a
+          gas plant only runs when its fuel cost clears the market price it would earn.
         </p>
 
         {% if demand.truncated %}
@@ -172,11 +181,11 @@
     {% if balance %}
       <section class="gasmon-state-balance gasmon-card">
         <p class="gasmon-kicker">Regional</p>
-        <h2>Where the gas came from</h2>
+        <h2>Where the Gas Came From</h2>
         <p>
           Two demand measures, side by side and never added. <strong>End use</strong> counts
           facilities reporting directly and is blind where consumption arrives through a
-          transmission system — Victoria's end-use figure understates its real load, because
+          transmission system: Victoria's end-use figure understates its real load, because
           Melbourne is served by a pipeline rather than facilities that report demand directly.
           <strong>Delivered</strong> counts what pipelines put into the state, which catches that
           load but double counts wherever a pipeline feeds a facility that also reports. No net
@@ -217,7 +226,7 @@
     {% if network %}
       <section class="gasmon-network-section gasmon-card">
         <p class="gasmon-kicker">Flow</p>
-        <h2>Who's supplying, who's consuming</h2>
+        <h2>Who's Supplying, Who's Consuming</h2>
         <p class="gasmon-network-subtitle">Net supply and demand by location · {{ network.gas_date }} · TJ/day</p>
         <p class="gasmon-lede">
           Each location's net position on the gas day: a green bar to the right means it produced
@@ -237,14 +246,14 @@
         <details class="gasmon-reference-block">
           <summary>Reading notes: what this chart is and isn't</summary>
           <p class="gasmon-note">
-            Not a map — the Bulletin Board publishes no coordinates, so this is a ranked chart, not
+            Not a map: the Bulletin Board publishes no coordinates, so this is a ranked chart, not
             a geographic one. Coverage is the eastern system plus the Northern Territory, connected
             via the Northern Gas Pipeline; Western Australia runs its own, separate Gas Bulletin
             Board and is out of scope, which is why it never appears here.
           </p>
           <p class="gasmon-note">
             A location's net position comes from production, storage withdrawal and end-use figures
-            reported there directly — not derived from the pipeline flows in the table below, which
+            reported there directly, not derived from the pipeline flows in the table below, which
             are a separate, allocated inference. The two will not reconcile exactly, by construction
             rather than by error.
           </p>
@@ -285,7 +294,7 @@
     {% if utilisation and utilisation.rated %}
       <section class="gasmon-utilisation gasmon-card">
         <p class="gasmon-kicker">Capacity</p>
-        <h2>How full the pipelines were</h2>
+        <h2>How Full the Pipelines Were</h2>
         <p>
           Throughput on gas day {{ utilisation.gas_date }} against the capacity in force
           <em>that day</em>, not today's. <strong>{{ utilisation.above_90 }} of
@@ -299,7 +308,7 @@
         <ul class="gasmon-legend">
           <li><span class="gasmon-swatch" style="background: var(--gas-adequate);"></span>Under {{ tight_pct }}%</li>
           <li><span class="gasmon-swatch" style="background: var(--gas-threatened);"></span>{{ tight_pct }}% or over</li>
-          <li><span class="gasmon-swatch" style="border: 1.5px dashed var(--gas-axis); background: var(--bg-tertiary);"></span>Denominator limit — not scarcity</li>
+          <li><span class="gasmon-swatch" style="border: 1.5px dashed var(--gas-axis); background: var(--bg-tertiary);"></span>Denominator limit, not scarcity</li>
         </ul>
 
         {% if utilisation.suspect %}
@@ -307,7 +316,7 @@
             <strong>{{ utilisation.suspect|length }} pipeline{{ utilisation.suspect|pluralize }}
             received more than the largest single rated leg allows.</strong> Maximum daily quantity
             is a <em>point-to-point</em> rating, so a pipeline taking gas in at several points can
-            exceed any one leg — the South West Queensland Pipeline received at both Wallumbilla
+            exceed any one leg: the South West Queensland Pipeline received at both Wallumbilla
             and Moomba. A limit of this measure, not a pipeline over capacity, so they are excluded
             from the count above.
           </p>
@@ -324,7 +333,7 @@
     {% if constraints %}
       <section class="gasmon-constraints gasmon-card">
         <p class="gasmon-kicker">Constraint</p>
-        <h2>When the system has been tight</h2>
+        <h2>When the System Has Been Tight</h2>
         <p>
           One cell per pipeline per available gas day, {{ constraints.start }} to
           {{ constraints.end }}. <strong>{{ constraints.pipelines_flagged }} of
@@ -356,16 +365,16 @@
           A pipeline flagged on most of its assessed days is set in <em>italics</em> below: it is
           <strong>chronically</strong> tight, a structural fact about the network, not an event.
           Reading it the same as a pipeline flagged once turns a permanent condition into a false
-          alarm — which is how a monitor loses its reader.
+          alarm, which is how a monitor loses its reader.
         </p>
 
         {% if constraints.chronic %}
-          <p><strong>Chronic —</strong>
+          <p><strong>Chronic:</strong>
             {% for row in constraints.chronic %}{{ row.name }} ({{ row.constrained_days }} days){% if not forloop.last %}, {% endif %}{% endfor %}
           </p>
         {% endif %}
         {% if constraints.episodic %}
-          <p><strong>Episodic —</strong>
+          <p><strong>Episodic:</strong>
             {% for row in constraints.episodic %}{{ row.name }} ({{ row.constrained_days }} day{{ row.constrained_days|pluralize }}){% if not forloop.last %}, {% endif %}{% endfor %}
           </p>
         {% endif %}
@@ -376,7 +385,7 @@
       <section class="gasmon-storage-chart gasmon-card">
         {% if storage.has_reference %}
           <p class="gasmon-kicker">Storage</p>
-          <h2>Storage against its own history</h2>
+          <h2>Storage Against Its Own History</h2>
           <p>
             Gas held across the east coast, {{ storage.start }} to {{ storage.end }}, against the
             median for the same day in other years. A level only means something next to what is
@@ -384,7 +393,7 @@
           </p>
         {% else %}
           <p class="gasmon-kicker">Storage</p>
-          <h2>Current storage holdings</h2>
+          <h2>Current Storage Holdings</h2>
           <p>
             Gas held across the east coast, {{ storage.start }} to {{ storage.end }}. The current
             record is shown now; the seasonal comparison needs at least one prior year of the same
@@ -415,22 +424,22 @@
             <strong>{{ storage.absent_latest|join:", " }} did not report on {{ storage.end }}</strong>,
             so the total covers {{ storage.reporting|last }} facilities, not
             {{ storage.facilities|length }}.{% if storage.has_reference %} Both lines cover the
-            same set — comparing a five-facility total against six-facility history invents a
+            same set: comparing a five-facility total against six-facility history invents a
             shortfall.{% endif %}
           </p>
         {% endif %}
         {% if storage.suspect %}
           <p class="gasmon-note">
-            {{ storage.suspect|length }} implausible holding{{ storage.suspect|pluralize }} excluded
-            — a facility's stored inventory cannot swing by more than half its usual level between
-            reports without a data error, most often a misplaced digit at the source.
+            {{ storage.suspect|length }} implausible holding{{ storage.suspect|pluralize }} excluded,
+            since a facility's stored inventory cannot swing by more than half its usual level
+            between reports without a data error, most often a misplaced digit at the source.
           </p>
         {% endif %}
 
         <table class="gasmon-table">
           <caption>
             {% if storage.has_reference %}
-              Each facility against its own seasonal median — the aggregate above can hide one
+              Each facility against its own seasonal median: the aggregate above can hide one
               region drawing down while another sits comfortably.
             {% else %}
               Current reported holdings by facility. Seasonal comparison columns appear when the
@@ -484,11 +493,11 @@
     {# ── Thesis claim 1: an export system with a domestic remainder ── #}
     {% if system %}
       <section class="gasmon-balance-section gasmon-card">
-        <p class="gasmon-kicker">Export vs domestic</p>
-        <h2>An export system with a domestic remainder</h2>
+        <p class="gasmon-kicker">Export vs Domestic</p>
+        <h2>An Export System With a Domestic Remainder</h2>
         <p>
           Supply against end-use demand, {{ system.start }} to {{ system.end }} (90 days). The
-          filled band is LNG export — over this window it averaged
+          filled band is LNG export: over this window it averaged
           <strong>{{ system.export_share|floatformat:0 }}%</strong> of all end-use gas. The gap
           between the export band and the demand line is the domestic remainder: generation, large
           industry and distribution combined.
@@ -514,7 +523,7 @@
 
     {% if coverage %}
       <details class="gasmon-coverage gasmon-reference-block">
-        <summary>Data currency — refreshed weekly on Monday, currently to {{ picture.gas_date }}</summary>
+        <summary>Data currency: refreshed weekly on Monday, currently to {{ picture.gas_date }}</summary>
         <table class="gasmon-table">
           <caption>
             The flow report is a 31-day rolling window: data that falls out is gone from AEMO's
@@ -567,7 +576,7 @@
     <details class="gasmon-counts gasmon-reference-block">
       <summary>Reference: {{ summary.facilities }} registered facilities, {{ pipelines|length }} pipelines, {{ summary.connection_points|intcomma }} connection points</summary>
 
-      <h3>Registered facilities</h3>
+      <h3>Registered Facilities</h3>
       <table class="gasmon-table">
         <caption>
           Every facility AEMO requires to report, by type. "Active" is AEMO's own operating
@@ -594,7 +603,7 @@
         <li><strong>{{ summary.locations|intcomma }}</strong> locations, of which <strong>{{ summary.hubs }}</strong> are trading hubs</li>
         <li><strong>{{ summary.connection_points|intcomma }}</strong> connection points, <strong>{{ summary.mapped_zones|intcomma }}</strong> mapped to a demand zone</li>
         <li><strong>{{ summary.ratings_in_force|intcomma }}</strong> rated capacity legs in force on {{ summary.ratings_as_at }}, of which <strong>{{ summary.reverse_haul }}</strong> pipelines carry more than one (the reverse-haul signal), across <strong>{{ summary.basins }}</strong> basins and <strong>{{ summary.linepack_zones }}</strong> linepack zones</li>
-        <li><strong>{{ summary.ratings|intcomma }}</strong> ratings archived since 2019 — the re-rating history, not a count of legs</li>
+        <li><strong>{{ summary.ratings|intcomma }}</strong> ratings archived since 2019: the re-rating history, not a count of legs</li>
       </ul>
 
       <h3>Pipelines</h3>
@@ -602,7 +611,7 @@
         <caption>
           Legs <em>in force</em> on {{ summary.ratings_as_at }}, not the count of archived
           ratings. More than one leg means the pipeline flows both ways or serves several
-          receipt-to-delivery paths — the only way reverse-haul capability is discoverable.
+          receipt-to-delivery paths, the only way reverse-haul capability is discoverable.
         </caption>
         <thead>
           <tr>
@@ -629,14 +638,14 @@
       <h3>Storage</h3>
       <ul class="gasmon-facts">
         {% for facility in storage_facilities %}
-          <li><strong>{{ facility.name }}</strong> — {{ facility.operator_name|default:"operator not published" }}</li>
+          <li><strong>{{ facility.name }}</strong> · {{ facility.operator_name|default:"operator not published" }}</li>
         {% endfor %}
       </ul>
 
-      <h3>Trading hubs</h3>
+      <h3>Trading Hubs</h3>
       <ul class="gasmon-facts">
         {% for hub in hubs %}
-          <li><strong>{{ hub.name }}</strong> ({{ hub.state }}){% if hub.description %} — {{ hub.description }}{% endif %}</li>
+          <li><strong>{{ hub.name }}</strong> ({{ hub.state }}){% if hub.description %} · {{ hub.description }}{% endif %}</li>
         {% endfor %}
       </ul>
     </details>

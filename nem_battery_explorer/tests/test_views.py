@@ -28,8 +28,8 @@ class ExplorerViewTests(TestCase):
         response = self.client.get(reverse('nem_battery_explorer:guide'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'How a grid battery really works')
-        self.assertContains(response, 'What a senior trading strategist wants to know')
+        self.assertContains(response, 'How a Grid Battery Really Works')
+        self.assertContains(response, 'What a Senior Trading Strategist Wants to Know')
 
     def test_previous_standalone_route_redirects_and_preserves_selection(self):
         response = self.client.get(
@@ -141,14 +141,14 @@ class ExplorerViewTests(TestCase):
         self.assertNotContains(response, '>Annual</a>', html=False)
         self.assertContains(response, 'bex-interval-data')
         self.assertContains(response, 'bex-period-data')
-        self.assertContains(response, 'Five-minute day inspector')
+        self.assertContains(response, 'Five-Minute Day Inspector')
         self.assertContains(response, 'Project thesis')
         self.assertNotContains(response, 'All projects')
-        self.assertContains(response, 'Opportunity capture')
-        self.assertContains(response, 'Fleet coverage')
-        self.assertContains(response, 'Growth versus cannibalisation')
+        self.assertContains(response, 'Opportunity Capture')
+        self.assertContains(response, 'Fleet Coverage')
+        self.assertContains(response, 'Growth Versus Cannibalisation')
         rendered = response.content.decode()
-        self.assertLess(rendered.index('Build the foundations'), rendered.index('Period operation'))
+        self.assertLess(rendered.index('Build the Foundations'), rendered.index('Period Operation'))
 
         quarter_response = self.client.get(
             reverse('nem_battery_explorer:explorer'),

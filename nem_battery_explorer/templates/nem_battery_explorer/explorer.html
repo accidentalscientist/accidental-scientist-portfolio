@@ -5,7 +5,7 @@
 {% block meta_description %}Explore weekly and rolling three-month grid-scale battery dispatch, cycling and estimated observable gross market value in Australia's National Electricity Market.{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'nem_battery_explorer/css/explorer.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'nem_battery_explorer/css/explorer.css' %}?v=6">
 {% endblock %}
 
 {% block content %}
@@ -24,7 +24,7 @@
     <div class="nem-thesis__body">
       <p>Batteries are becoming the NEM's marginal intraday balancing technology. They do not create energy; they move it through time, absorb surplus supply, respond to frequency deviations and preserve scarce capacity for periods when the system values flexibility most. As more batteries connect, their collective behaviour increasingly shapes the prices from which they earn revenue.</p>
       <p>Charge Trace tests how that transition appears in public evidence. It reconstructs what selected batteries did at five-minute resolution, estimates the observable value of energy and FCAS enablement, and compares actual operation with a transparent, price-only hindsight benchmark. The purpose is not to estimate participant profit. Private contracts, degradation costs, network obligations, losses and trading intent remain outside the public dataset. Energy value integrates signed SCADA output against the regional RRP; FCAS value is enabled MW × service price ÷ 12 across ten Raise and Lower services; both exclude losses, fees, hedges and settlement metering.</p>
-      <p>The central commercial question is whether growing battery volume creates more value or competes it away. More capacity can shift more renewable energy, reduce extreme prices and strengthen the grid, while simultaneously compressing arbitrage spreads and ancillary-service prices. Charge Trace therefore treats dispatch, stored energy, market value and fleet growth as one connected story. Refreshed weekly, it is an independent research and post-trade intelligence view—not a live operational terminal—and every estimate retains a visible method and boundary.</p>
+      <p>The central commercial question is whether growing battery volume creates more value or competes it away. More capacity can shift more renewable energy, reduce extreme prices and strengthen the grid, while simultaneously compressing arbitrage spreads and ancillary-service prices. Charge Trace therefore treats dispatch, stored energy, market value and fleet growth as one connected story. Refreshed weekly, it is an independent research and post-trade intelligence view, not a live operational terminal, and every estimate retains a visible method and boundary.</p>
     </div>
   </details>
 
@@ -39,4 +39,4 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}{% if has_data %}<script src="{% static 'nem_battery_explorer/js/explorer.js' %}?v=5"></script>{% endif %}{% endblock %}
+{% block extra_js %}{% if has_data %}<script src="{% static 'nem_battery_explorer/js/explorer.js' %}?v=6"></script>{% endif %}{% endblock %}

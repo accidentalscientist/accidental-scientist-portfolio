@@ -676,6 +676,12 @@
     autoEl.title = on
       ? 'Cycling through every battery asset every 12 seconds. Click to stop.'
       : 'Paused on one asset. Click to cycle through the fleet.';
+    // Per-chart asset badges are re-rendered server-side on every swap, so
+    // only their Auto marker's visibility needs setting from here. Reuses
+    // the same [data-region-badge-auto][hidden] CSS rule Fuel Mix and
+    // Price Lab's badges rely on (see nem_price_lab.css) — hidden alone
+    // does nothing once .plab-auto sets its own display property.
+    document.querySelectorAll('[data-region-badge-auto]').forEach(node => { node.hidden = !on; });
   }
 
   function startCycle() {
