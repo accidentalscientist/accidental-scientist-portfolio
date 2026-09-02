@@ -224,6 +224,7 @@ Full per-release detail, including the entire pre-`2.6.0` history reconstructed 
 | `2.8.6` | Pending | Life Compass normalized storage; Stillpoint sessions and two production-only bugs fixed | Life Compass, Stillpoint | `v2.8.6` / `ff71776` | Tagged and pushed; local checks complete; production deployment pending, including the blob-to-table data migration against real data |
 | `2.8.7` | Pending | Field Notes rename, image lightbox, full editorial pass on all 13 articles | Portfolio | `v2.8.7` / `118f84c` | Tagged and pushed; local checks complete; production deployment pending |
 | `2.8.8` | Pending | Lightbox horizontal-scroll fix, coordinated project status badges, Field Notes doc brought current, Bluewater Ascendancy tightened | Portfolio | `main` / `2ef5da6`; not yet tagged | Local checks complete; pending tag and production deployment |
+| `2.9.0` | Pending | Life Compass v2: normalized schema and a rebuilt in-repo interface, replacing the JSON-blob tool and its external frontend build. Also carries the unreleased `2.8.5`–`2.8.11` work, production having last verified at `2.8.4` | Life Compass, Portfolio | `v2.9.0` | Local checks complete (317 tests, no migration drift); production deployment pending, including `0003_migrate_blob_data` against real data |
 
 Starting with the `2.8.x` releases, the Git reference is exact and optional release evidence may include before-and-after screenshots in `docs/images/releases/<version>/`. Git tags preserve the working implementation; screenshots preserve the visible iteration.
 
@@ -254,6 +255,7 @@ Dates below are based on repository history unless explicitly identified as cont
 | 11 Aug 2026 | NEM products unified and weekly data operations implemented | Renamed the parent NEM Dashboard, nested price, battery and gas views, added direct fuel-SCADA ingestion, and created one Monday 09:00 server workflow |
 | 11 Aug 2026 | v2.8.1: refresh cadence changed to weekly and made memory-safe; NEM Dashboard graphics revised | Matched the owner's actual decision cadence and kept the refresh reliable on a constrained production host |
 | 12 to 13 Aug 2026 | v2.8.2: Life Compass visual redesign following its first design review; StillPoint timer visual redesign and additional bowl-strike recordings | Iterated the two most visually distinct products after their initial ship |
+| 30 Aug to 2 Sep 2026 | v2.9.0: Life Compass rebuilt as v2 — normalized Postgres schema, an in-repo interface, and a product vocabulary reduced to one hierarchy | Replaced a stateful tool that could not be edited or queried from this repository |
 | 14 Aug 2026 | v2.8.3: Portfolio Pulse Retention Horizon rebuilt with trajectory modelling and Account Archetype Fingerprint added; World Ledger Giga Dataset v2.0 shipped (10 pillars per model, 60-economy cohort, Compatriot Estimation Method, military-resourcing panel) | Deepened the two most analytically ambitious products without weakening either's existing data-honesty guarantees |
 | 17 Aug 2026 | v2.8.4: branded ImprovMX forwarding, verified-domain Resend delivery, durable contact storage, and a themed success page | Restored reliable contact delivery on a host where SMTP is blocked while keeping the private mailbox out of application configuration |
 | 21 Aug 2026 | v2.8.7 candidate: Field Notes editorial overhaul and 13-article corpus completed | Replaced notebook-style exposition with thesis-led articles, added synthesis boards to the analytical series, and expanded the portfolio into game design and probabilistic football forecasting |
@@ -950,12 +952,12 @@ Portfolio Pulse has no active feature roadmap after the trajectory-aware Retenti
 
 | Field | Current value |
 |---|---|
-| Status | Mature private tool with public demonstration mode |
-| Introduced | 7 July 2026, unreleased after `2.7.3` |
-| Last materially changed | 30 July 2026 |
+| Status | Rebuilt as v2; private tool with public demonstration mode |
+| Introduced | 7 July 2026, unreleased after `2.7.3`; rebuilt as v2 in `2.9.0` |
+| Last materially changed | 2 September 2026 |
 | Public route | `/life-compass/` |
-| Application | `life_compass`; editable frontend source in `personal_dashboard` |
-| Data operation | No routine content upload; frontend builds use the cross-repository procedure in `docs/DEPLOYMENT.md` |
+| Application | `life_compass`; interface now lives in this repository |
+| Data operation | No routine content upload. `seed_life_compass` populates a private account |
 | Roadmap references | `LC-P01`, `LC-I01` |
 
 ### Purpose
@@ -972,11 +974,15 @@ The 7 July 2026 MVP brought a TypeScript/Vite application into Django as compile
 
 ### Current state
 
-Public mode displays generic demo data. Private mode uses Django session authentication and a `LifeCompassData` record containing one JSON document per user. Browser state is mirrored through `localStorage` and synchronised after meaningful changes. Automated tests cover user isolation.
+Life Compass v2 (`2.9.0`) replaced both halves of the original tool. The data model is normalized Postgres — `CompassProfile`, `Ambition`, `Season`, `Project`, `ProjectTask`, `WeeklyMainFocus`, `WeeklyHealthFocus`, `HealthEntry`, `DailyPlan`, `FocusWatch`, `WakeEvent` — and the interface is a single Django-served page with hand-written CSS and one ES module, editable in this repository without a cross-repo build.
 
-Strategy includes North Star, Career Compass, Operating Principles, Career Story, Long-Term Direction, and Current Season. Execution includes three daily tasks derived from project subtasks, a weekly focus, a project kanban, an earned completion calendar, a Done Ledger, archive/restore behavior, and an untracked focus timer.
+The product is one hierarchy: `Purpose → Ambitions → chosen North Star → Season Outcome → Projects → Tasks → Wake`. Upkeep (health) runs beside it as a Season condition, never as a competing North Star. Four views: **Today** (one to three Tasks locked at dawn, a fourteen-day chain, a month card, the day's Wake), **Projects** (Ideas / On Course / Victories / To Revisit with the selected Project opening beneath the board), **Season** (this crossing against the last, months of consistency, one ledger, the whole Season's calendar), and **Map** (route, Ambitions, the record of every Season).
 
-The visual identity uses parchment, navy, brass, cartographic dividers, inline compass SVGs, and a bounded bireme image in the hero. The full-page background is intentionally parked rather than declared final.
+Fourteen product rules are enforced rather than encouraged — one Main Focus per week, Main Focus completion following automatically from the final required Task, a Needle Day earned by completion rather than declared, Upkeep logged only on its own day, a fifty-minute Focus Watch with no pause, at most nine Tasks per Project, one drafted Horizon Season.
+
+Anonymous visitors receive a deterministic demonstration graph built in the view and never read a user-owned row; anonymous POSTs return 401. Thirty tests cover the app, including user isolation.
+
+The visual identity is parchment, navy, aegean, terracotta and bronze over a bireme illustration, with Dawn and Dusk appearances following calculated Sydney sunrise and sunset. Seven design principles and a full pass-by-pass changelog live in `life_compass/V2_DESIGN.md`; accepted-but-unbuilt ideas in `life_compass/ROADMAP.md`.
 
 ### Product evolution
 
@@ -987,10 +993,11 @@ The visual identity uses parchment, navy, brass, cartographic dividers, inline c
 | `Candidate 2.8.0` |  13 Jul 2026 | Phases 1 to 3 | Remove duplicate controls, fix ledger duplication, create lifecycle colours, derive daily tasks from projects, and make calendar marks earned |
 | `Candidate 2.8.0` |  14 Jul 2026 | Historical-navigation visual redesign | Align the interface with its navigation metaphor |
 | `Candidate 2.8.0` |  30 Jul 2026 | Execution overhaul and follow-up | Add archive, aging, undo/reset correctness, project and task ledger views, focus prompt, X Calendar redesign, and Pomodoro overlay |
+| `2.9.0` | 30 Aug to 2 Sep 2026 | v2: normalized schema, in-repo interface, one product hierarchy, enforced rules, Dawn/Dusk by Sydney solar time | Make the tool queryable and editable from this repository, and reduce a drifting productivity app back to a navigation system |
 
 ### Source and build boundary
 
-The editable frontend source lives in `personal_dashboard`, not in this Django repository. This repository contains compiled hashed assets, Django template shells, authentication, and persistence. The safe production build and asset-copy procedure is operational and lives only in `docs/DEPLOYMENT.md`.
+From `2.9.0` there is no boundary: the whole interface is `life_compass/templates/life_compass/app.html`, `static/life_compass/v2.css` and `static/life_compass/v2.js`, served by Django and edited here. The `personal_dashboard` repository and its compiled-asset copy procedure applied to v1 only, and the legacy templates and sync API remain in place solely to keep pre-v2 data readable.
 
 Any new full-panel overlay must use a real element. Existing cartouche styling already occupies panel pseudo-elements, so attempting to reuse `::before` or `::after` can silently lose layout properties.
 

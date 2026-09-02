@@ -1,11 +1,13 @@
 import json
 import re
-from datetime import date as date_cls
+from datetime import date as date_cls, datetime, time, timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import render
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
@@ -18,11 +20,24 @@ from .models import (
     LifeCompassMeta,
     Strategy,
     WeeklyFocus,
+    Ambition,
+    CompassProfile,
+    DailyPlan,
+    DailyPlanTask,
+    FocusWatch,
+    HealthEntry,
+    Project,
+    ProjectTask,
+    Season,
+    WakeEvent,
+    WeeklyHealthFocus,
+    WeeklyMainFocus,
 )
 
 # Generous but bounded: a real strategy+execution export is a few KB; this
 # just stops an abusive or corrupt payload from growing storage unbounded.
 MAX_PAYLOAD_BYTES = 512_000
+MAX_PROJECT_TASKS = 9
 
 DAILY_TASK_KEY_RE = re.compile(r'^lifeCompass\.dailyTasks\.(\d{4}-\d{2}-\d{2})$')
 WEEKLY_FOCUS_KEY_RE = re.compile(r'^lifeCompass\.weeklyFocus\.([0-9]{4}-[0-9]{2})$')
@@ -31,15 +46,15 @@ KANBAN_COLUMNS = ['Ideas', 'This Week', 'Complete', 'Parking Lot']
 
 
 def home(request):
-    return render(request, "life_compass/index.html")
+    return render(request, "life_compass/app.html", {"initial_view": "today"})
 
 
 def strategy(request):
-    return render(request, "life_compass/strategy.html")
+    return render(request, "life_compass/app.html", {"initial_view": "map"})
 
 
 def execution(request):
-    return render(request, "life_compass/execution.html")
+    return render(request, "life_compass/app.html", {"initial_view": "today"})
 
 
 def _as_str(value):
@@ -368,3 +383,671 @@ def sync_data(request):
         return JsonResponse({"status": "ok"})
 
     return JsonResponse({"data": _reconstruct(request.user)})
+
+
+# ---------------------------------------------------------------------------
+# LifeCompass v2 API
+
+
+def _week_start(value=None):
+    value = value or timezone.localdate()
+    return value - timedelta(days=value.weekday())
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def _decimal(value, default="0"):
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal(default)
+
+
+def _demo_state():
+    """Generic, deterministic public data. It never reads a user table."""
+    today = timezone.localdate()
+    monday = _week_start(today)
+    current_start = monday - timedelta(weeks=4)
+    current_end = current_start + timedelta(weeks=11, days=6)
+
+    ambition_ids = {
+        "craft": "10000000-0000-4000-8000-000000000001",
+        "language": "10000000-0000-4000-8000-000000000002",
+        "vitality": "10000000-0000-4000-8000-000000000003",
+        "community": "10000000-0000-4000-8000-000000000004",
+    }
+    season_ids = {
+        "past2": "20000000-0000-4000-8000-000000000001",
+        "past1": "20000000-0000-4000-8000-000000000002",
+        "current": "20000000-0000-4000-8000-000000000003",
+        "next1": "20000000-0000-4000-8000-000000000004",
+        "next2": "20000000-0000-4000-8000-000000000005",
+    }
+    project_ids = {
+        "guide": "30000000-0000-4000-8000-000000000001",
+        "brief": "30000000-0000-4000-8000-000000000002",
+        "conversations": "30000000-0000-4000-8000-000000000003",
+        "idea": "30000000-0000-4000-8000-000000000004",
+        "victory": "30000000-0000-4000-8000-000000000005",
+        "revisit": "30000000-0000-4000-8000-000000000006",
+    }
+    task_ids = [f"40000000-0000-4000-8000-{number:012d}" for number in range(1, 11)]
+    completed_dates = [
+        today - timedelta(days=offset)
+        for offset in (0, 1, 2, 4, 5, 6, 8, 9, 11, 12)
+    ]
+
+    ambitions = [
+        {"id": ambition_ids["craft"], "title": "Professional Craft", "description": "Build useful skills and make the evidence visible.", "status": "active"},
+        {"id": ambition_ids["language"], "title": "Language and Culture", "description": "Develop a language through sustained, practical use.", "status": "active"},
+        {"id": ambition_ids["vitality"], "title": "Vitality", "description": "Maintain the condition to do meaningful work well.", "status": "active"},
+        {"id": ambition_ids["community"], "title": "Community", "description": "Invest in durable relationships and contribution.", "status": "active"},
+    ]
+    seasons = [
+        {
+            "id": season_ids["past2"], "sequence": 1, "name": "Foundations", "ambition_id": ambition_ids["craft"],
+            "ambition_title": "Professional Craft", "north_star": "Establish a dependable weekly practice.",
+            "operating_bearing": "Frequency over intensity.", "start_date": _iso(current_start - timedelta(weeks=24)),
+            "end_date": _iso(current_start - timedelta(weeks=13, days=1)), "completion_mode": "fixed_term",
+            "status": "closed", "closing_reflection": "A smaller promise made the practice durable.",
+            "completion_evidence": ["10 active weeks", "Two finished pieces"],
+        },
+        {
+            "id": season_ids["past1"], "sequence": 2, "name": "Useful Work", "ambition_id": ambition_ids["craft"],
+            "ambition_title": "Professional Craft", "north_star": "Turn learning into work other people can use.",
+            "operating_bearing": "Useful over impressive.", "start_date": _iso(current_start - timedelta(weeks=12)),
+            "end_date": _iso(current_start - timedelta(days=1)), "completion_mode": "projects_complete",
+            "status": "closed", "closing_reflection": "Finished work created better questions than private preparation.",
+            "completion_evidence": ["Three Project Victories", "31 Needle Days"],
+        },
+        {
+            "id": season_ids["current"], "sequence": 3, "name": "Public Proof", "ambition_id": ambition_ids["craft"],
+            "ambition_title": "Professional Craft", "north_star": "Build proof through useful public work.",
+            "operating_bearing": "Publish something every week | A public artefact each week, however small; a rough thing shipped teaches more than a polished thing withheld; momentum is the point.\nProtect one deep block a day | Fifty uninterrupted minutes before any reactive work; guard it like a meeting that cannot move.\nLet the reader set the scope | Cut anything a first-time reader would not need; their clarity beats your completeness.", "start_date": _iso(current_start),
+            "end_date": _iso(current_end), "completion_mode": "fixed_term", "status": "active",
+            "closing_reflection": "", "completion_evidence": [],
+        },
+        {
+            "id": season_ids["next1"], "sequence": 4, "name": "Conversation", "ambition_id": ambition_ids["community"],
+            "ambition_title": "Community", "north_star": "Turn public work into generous professional conversations.",
+            "operating_bearing": "Give before asking.", "start_date": _iso(current_end + timedelta(days=8)),
+            "end_date": _iso(current_end + timedelta(weeks=9)), "completion_mode": "fixed_term", "status": "draft",
+            "closing_reflection": "", "completion_evidence": [],
+        },
+        {
+            "id": season_ids["next2"], "sequence": 5, "name": "Language Intensive", "ambition_id": ambition_ids["language"],
+            "ambition_title": "Language and Culture", "north_star": "Complete a four-week speaking intensive.",
+            "operating_bearing": "Speak before translating.", "start_date": _iso(current_end + timedelta(weeks=10)),
+            "end_date": _iso(current_end + timedelta(weeks=14)), "completion_mode": "fixed_term", "status": "draft",
+            "closing_reflection": "", "completion_evidence": [],
+        },
+    ]
+    projects = [
+        {"id": project_ids["guide"], "ambition_id": ambition_ids["craft"], "season_id": season_ids["current"], "title": "Publish a practical data guide", "thesis": "A useful guide demonstrates judgment more clearly than another private course.", "finish_line": "Publish a complete illustrated guide.", "evidence": "Public URL and reader feedback.", "state": "on_course", "completed_at": None},
+        {"id": project_ids["brief"], "ambition_id": ambition_ids["craft"], "season_id": season_ids["current"], "title": "Write a concise project brief", "thesis": "Clear framing makes the work easier to finish and share.", "finish_line": "Approve a two-page brief.", "evidence": "Final PDF.", "state": "on_course", "completed_at": None},
+        {"id": project_ids["conversations"], "ambition_id": ambition_ids["community"], "season_id": season_ids["current"], "title": "Hold three practitioner conversations", "thesis": "Real conversations reveal which problems matter.", "finish_line": "Complete and record three conversations.", "evidence": "Conversation notes.", "state": "on_course", "completed_at": None},
+        {"id": project_ids["idea"], "ambition_id": ambition_ids["language"], "season_id": None, "title": "Create a language field notebook", "thesis": "", "finish_line": "", "evidence": "", "state": "idea", "completed_at": None},
+        {"id": project_ids["victory"], "ambition_id": ambition_ids["craft"], "season_id": season_ids["past1"], "title": "Publish a public checklist", "thesis": "", "finish_line": "Publish the checklist.", "evidence": "Public link.", "state": "victory", "completed_at": _iso(timezone.now() - timedelta(days=23))},
+        {"id": project_ids["revisit"], "ambition_id": ambition_ids["community"], "season_id": None, "title": "Monthly salon experiment", "thesis": "", "finish_line": "", "evidence": "", "state": "to_revisit", "completed_at": None},
+    ]
+    tasks = [
+        {"id": task_ids[0], "project_id": project_ids["guide"], "title": "Outline the reader's problem", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=2))},
+        {"id": task_ids[1], "project_id": project_ids["guide"], "title": "Chart the first worked example", "description": "", "completed_at": None},
+        {"id": task_ids[2], "project_id": project_ids["guide"], "title": "Write the explanatory draft", "description": "", "completed_at": None},
+        {"id": task_ids[3], "project_id": project_ids["guide"], "title": "Complete the visual pass", "description": "", "completed_at": None},
+        {"id": task_ids[4], "project_id": project_ids["brief"], "title": "State the project thesis", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=5))},
+        {"id": task_ids[5], "project_id": project_ids["brief"], "title": "Define completion evidence", "description": "", "completed_at": None},
+        {"id": task_ids[6], "project_id": project_ids["conversations"], "title": "Draft five useful questions", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=8))},
+        {"id": task_ids[7], "project_id": project_ids["conversations"], "title": "Invite the first practitioner", "description": "", "completed_at": None},
+        {"id": task_ids[8], "project_id": project_ids["victory"], "title": "Publish the final checklist", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=23))},
+        {"id": task_ids[9], "project_id": project_ids["revisit"], "title": "Write the first invitation", "description": "", "completed_at": None},
+    ]
+    wake = []
+    for index, completed_date in enumerate(completed_dates):
+        wake.append({
+            "id": f"50000000-0000-4000-8000-{index + 1:012d}",
+            "event_type": "task_completed",
+            "occurred_at": datetime.combine(completed_date, time(9, 0)).isoformat(),
+            "title": "Meaningful Project Task completed",
+            "project_id": project_ids["guide"] if index % 2 == 0 else project_ids["brief"],
+            "metadata": {},
+        })
+
+    # The two closed Seasons need a record of their own, or every cross-Season
+    # measure — marked-day rate, the comparison panel, the Map chart — reads
+    # zero for them. Season 1 runs thinner than Season 2, so the record shows a
+    # practice that improved rather than one that appeared from nowhere.
+    serial = len(wake)
+    for span_start, span_end, keep in (
+        (current_start - timedelta(weeks=24), current_start - timedelta(weeks=13, days=1), 4),
+        (current_start - timedelta(weeks=12), current_start - timedelta(days=1), 5),
+    ):
+        day, n = span_start, 0
+        while day <= min(span_end, today - timedelta(days=1)):
+            n += 1
+            if n % 7 < keep and not (day.weekday() == 6 and n % 2):
+                serial += 1
+                wake.append({
+                    "id": f"50000000-0000-4000-8000-{serial:012d}",
+                    "event_type": "task_completed",
+                    "occurred_at": datetime.combine(day, time(11, 0)).isoformat(),
+                    "title": "Project Task completed",
+                    "project_id": None,
+                    "metadata": {},
+                })
+            if day.weekday() == 0 and n % 14 < 7:
+                serial += 1
+                wake.append({
+                    "id": f"50000000-0000-4000-8000-{serial:012d}",
+                    "event_type": "watch_completed",
+                    "occurred_at": datetime.combine(day, time(8, 30)).isoformat(),
+                    "title": "50-minute Focus Watch",
+                    "project_id": None,
+                    "metadata": {"minutes": 50},
+                })
+            day += timedelta(days=1)
+
+    return {
+        "mode": "demo",
+        "profile": {
+            "purpose": "Build a useful life through finished work, durable relationships and sustained curiosity.",
+            "principles": [
+                "Useful over impressive | Ship the clear version before the clever one; a small finished thing beats a grand abandoned one; let the work be judged, not the intention.",
+                "Consistency before intensity | Show up on ordinary days, not only heroic ones; keep the daily ask small enough to repeat; trust that steady effort compounds.",
+                "Finish what earns its place | Close what is open before starting what is new; retire a commitment deliberately when it stops earning attention; a short live list keeps direction legible.",
+            ],
+            "appearance": "auto",
+        },
+        "ambitions": ambitions,
+        "seasons": seasons,
+        "projects": projects,
+        "tasks": tasks,
+        "main_focus": {
+            "week_start": _iso(monday), "project_id": project_ids["guide"],
+            "finish_line": "Publish the first complete explanatory draft.", "completed_at": None,
+        },
+        "health_focus": {
+            "id": "60000000-0000-4000-8000-000000000001", "week_start": _iso(monday),
+            "season_id": season_ids["current"], "title": "Move on five days", "metric_type": "days",
+            "unit": "days", "target_value": 1, "target_days": 5, "scheduled_days": [],
+            "completed_at": None,
+            "entries": [
+                {"date": _iso(monday), "value": 1, "note": "Walk"},
+                {"date": _iso(monday + timedelta(days=1)), "value": 1, "note": "Run"},
+            ],
+        },
+        "daily_plan": {
+            "date": _iso(today),
+            "locked_at": datetime.combine(today, time(7, 30)).isoformat(),
+            "task_ids": task_ids[1:4],
+        },
+        "main_focus_history": [
+            {"week_start": _iso(monday - timedelta(weeks=3)), "project_id": project_ids["guide"], "project_title": "Publish a practical data guide", "season_id": season_ids["current"], "finish_line": "Land the guide outline.", "completed_at": datetime.combine(monday - timedelta(weeks=3, days=-4), time(16, 0)).isoformat()},
+            {"week_start": _iso(monday - timedelta(weeks=2)), "project_id": project_ids["brief"], "project_title": "Write a concise project brief", "season_id": season_ids["current"], "finish_line": "Approve the two-page brief.", "completed_at": None},
+            {"week_start": _iso(monday - timedelta(weeks=1)), "project_id": project_ids["guide"], "project_title": "Publish a practical data guide", "season_id": season_ids["current"], "finish_line": "Finish the first worked example.", "completed_at": datetime.combine(monday - timedelta(days=3), time(15, 30)).isoformat()},
+            {"week_start": _iso(monday), "project_id": project_ids["guide"], "project_title": "Publish a practical data guide", "season_id": season_ids["current"], "finish_line": "Publish the first complete explanatory draft.", "completed_at": None},
+        ],
+        "health_focus_history": [
+            {"week_start": _iso(monday - timedelta(weeks=3)), "season_id": season_ids["current"], "title": "Move on five days", "metric_type": "days", "unit": "days", "target_value": 1, "target_days": 5, "scheduled_days": [], "completed_at": datetime.combine(monday - timedelta(weeks=3, days=-6), time(19, 0)).isoformat()},
+            {"week_start": _iso(monday - timedelta(weeks=2)), "season_id": season_ids["current"], "title": "Move on five days", "metric_type": "days", "unit": "days", "target_value": 1, "target_days": 5, "scheduled_days": [], "completed_at": datetime.combine(monday - timedelta(weeks=2, days=-6), time(19, 0)).isoformat()},
+            {"week_start": _iso(monday - timedelta(weeks=1)), "season_id": season_ids["current"], "title": "Move on five days", "metric_type": "days", "unit": "days", "target_value": 1, "target_days": 5, "scheduled_days": [], "completed_at": datetime.combine(monday - timedelta(days=1), time(18, 30)).isoformat()},
+            {"week_start": _iso(monday), "season_id": season_ids["current"], "title": "Move on five days", "metric_type": "days", "unit": "days", "target_value": 1, "target_days": 5, "scheduled_days": [], "completed_at": None},
+        ],
+        "active_watch": None,
+        "wake": wake,
+    }
+
+
+def _serialize_v2(user):
+    profile = CompassProfile.objects.filter(user=user).first()
+    ambitions = list(Ambition.objects.filter(user=user))
+    seasons = list(Season.objects.filter(user=user).select_related("ambition"))
+    projects = list(Project.objects.filter(user=user).select_related("ambition", "season"))
+    tasks = list(ProjectTask.objects.filter(project__user=user).select_related("project"))
+    monday = _week_start()
+    focus = WeeklyMainFocus.objects.filter(user=user, week_start=monday).select_related("project").first()
+    health = WeeklyHealthFocus.objects.filter(user=user, week_start=monday).prefetch_related("entries").first()
+    focus_history = list(WeeklyMainFocus.objects.filter(user=user).select_related("project", "project__season"))
+    health_history = list(WeeklyHealthFocus.objects.filter(user=user).select_related("season"))
+    daily_plan = DailyPlan.objects.filter(user=user, date=timezone.localdate()).prefetch_related("items").first()
+    watch = FocusWatch.objects.filter(user=user, status="underway").select_related("task").order_by("-started_at").first()
+
+    if watch and timezone.now() >= watch.started_at + timedelta(minutes=watch.planned_minutes):
+        watch.status = "completed"
+        watch.ended_at = watch.started_at + timedelta(minutes=watch.planned_minutes)
+        watch.save(update_fields=["status", "ended_at"])
+        WakeEvent.objects.get_or_create(
+            user=user,
+            event_type="watch_completed",
+            occurred_at=watch.ended_at,
+            title="50-minute Focus Watch",
+            defaults={"project": watch.task.project if watch.task_id else None},
+        )
+        watch = None
+
+    return {
+        "mode": "private",
+        "profile": {
+            "purpose": profile.purpose if profile else "",
+            "principles": profile.principles if profile else [],
+            "appearance": profile.appearance if profile else "auto",
+        },
+        "ambitions": [
+            {"id": str(item.id), "title": item.title, "description": item.description, "status": item.status}
+            for item in ambitions
+        ],
+        "seasons": [
+            {
+                "id": str(item.id), "sequence": item.sequence, "name": item.name,
+                "ambition_id": str(item.ambition_id) if item.ambition_id else None,
+                "ambition_title": item.ambition.title if item.ambition_id else "",
+                "north_star": item.north_star, "operating_bearing": item.operating_bearing,
+                "start_date": _iso(item.start_date), "end_date": _iso(item.end_date),
+                "completion_mode": item.completion_mode, "status": item.status,
+                "closing_reflection": item.closing_reflection,
+                "completion_evidence": item.completion_evidence,
+            }
+            for item in seasons
+        ],
+        "projects": [
+            {
+                "id": str(item.id), "ambition_id": str(item.ambition_id) if item.ambition_id else None,
+                "season_id": str(item.season_id) if item.season_id else None, "title": item.title,
+                "thesis": item.thesis, "finish_line": item.finish_line, "evidence": item.evidence,
+                "state": item.state, "completed_at": _iso(item.completed_at),
+            }
+            for item in projects
+        ],
+        "tasks": [
+            {
+                "id": str(item.id), "project_id": str(item.project_id), "title": item.title,
+                "description": item.description, "completed_at": _iso(item.completed_at),
+            }
+            for item in tasks
+        ],
+        "main_focus": ({
+            "week_start": _iso(focus.week_start), "project_id": str(focus.project_id),
+            "finish_line": focus.finish_line, "completed_at": _iso(focus.completed_at),
+        } if focus else None),
+        "main_focus_history": [
+            {
+                "week_start": _iso(item.week_start), "project_id": str(item.project_id),
+                "project_title": item.project.title,
+                "season_id": str(item.project.season_id) if item.project.season_id else None,
+                "finish_line": item.finish_line, "completed_at": _iso(item.completed_at),
+            }
+            for item in focus_history
+        ],
+        "health_focus": ({
+            "id": str(health.id), "week_start": _iso(health.week_start),
+            "season_id": str(health.season_id) if health.season_id else None,
+            "title": health.title, "metric_type": health.metric_type, "unit": health.unit,
+            "target_value": float(health.target_value), "target_days": health.target_days,
+            "scheduled_days": health.scheduled_days,
+            "completed_at": _iso(health.completed_at),
+            "entries": [
+                {"date": _iso(entry.date), "value": float(entry.value), "note": entry.note}
+                for entry in health.entries.all()
+            ],
+        } if health else None),
+        "health_focus_history": [
+            {
+                "week_start": _iso(item.week_start),
+                "season_id": str(item.season_id) if item.season_id else None,
+                "title": item.title, "metric_type": item.metric_type, "unit": item.unit,
+                "target_value": float(item.target_value), "target_days": item.target_days,
+                "scheduled_days": item.scheduled_days, "completed_at": _iso(item.completed_at),
+            }
+            for item in health_history
+        ],
+        "daily_plan": ({
+            "date": _iso(daily_plan.date), "locked_at": _iso(daily_plan.locked_at),
+            "task_ids": [str(item.task_id) for item in daily_plan.items.all()],
+        } if daily_plan else None),
+        "active_watch": ({
+            "id": str(watch.id), "task_id": str(watch.task_id) if watch.task_id else None,
+            "started_at": _iso(watch.started_at), "planned_minutes": watch.planned_minutes,
+            "status": watch.status,
+        } if watch else None),
+        "wake": [
+            {
+                "id": str(event.id), "event_type": event.event_type,
+                "occurred_at": _iso(event.occurred_at), "title": event.title,
+                "project_id": str(event.project_id) if event.project_id else None,
+                "metadata": event.metadata,
+            }
+            for event in WakeEvent.objects.filter(user=user)[:500]
+        ],
+    }
+
+
+def _owned(model, user, identifier):
+    return model.objects.filter(user=user, pk=identifier).first()
+
+
+def _health_completed(focus):
+    entries = list(focus.entries.all())
+    if focus.metric_type == "weekly_total":
+        return sum((entry.value for entry in entries), Decimal("0")) >= focus.target_value
+    if focus.metric_type == "days":
+        return sum(1 for entry in entries if entry.value > 0) >= focus.target_days
+    if focus.metric_type in {"daily_threshold", "every_scheduled_day"}:
+        qualifying = sum(1 for entry in entries if entry.value >= focus.target_value)
+        required = len(focus.scheduled_days) if focus.metric_type == "every_scheduled_day" and focus.scheduled_days else focus.target_days
+        return qualifying >= required
+    if focus.metric_type == "single":
+        return any(entry.value >= focus.target_value for entry in entries)
+    return False
+
+
+def _record_project_victory(user, project, now):
+    """Finish a Project, and therefore this week's Main Focus, once all Tasks are done."""
+    if project.state == "victory" or not project.tasks.exists() or project.tasks.filter(completed_at__isnull=True).exists():
+        return False
+    project.state = "victory"
+    project.completed_at = now
+    project.save(update_fields=["state", "completed_at", "updated_at"])
+    WakeEvent.objects.create(
+        user=user, event_type="project_victory", occurred_at=now,
+        title=project.title, project=project,
+    )
+    focus = WeeklyMainFocus.objects.filter(
+        user=user, week_start=_week_start(), project=project, completed_at__isnull=True,
+    ).first()
+    if focus:
+        focus.completed_at = now
+        focus.save(update_fields=["completed_at", "updated_at"])
+        WakeEvent.objects.create(
+            user=user, event_type="main_focus_completed", occurred_at=now,
+            title=project.title, project=project,
+            metadata={"week_start": _iso(focus.week_start)},
+        )
+    return True
+
+
+@transaction.atomic
+def _apply_v2_action(user, action, data):
+    now = timezone.now()
+    if action == "save_profile":
+        profile, _ = CompassProfile.objects.get_or_create(user=user)
+        profile.purpose = _as_str(data.get("purpose"))
+        profile.principles = data.get("principles") if isinstance(data.get("principles"), list) else []
+        if data.get("appearance") in {"auto", "day", "dusk"}:
+            profile.appearance = data["appearance"]
+        profile.save()
+        return
+
+    if action == "save_season_bearings":
+        season = _owned(Season, user, data.get("season_id"))
+        if not season or season.status != "active":
+            raise ValueError("Operating Bearings can only be edited for the active Season.")
+        season.operating_bearing = _as_str(data.get("operating_bearing")).strip()
+        season.save(update_fields=["operating_bearing", "updated_at"])
+        return
+
+    if action == "create_ambition":
+        title = _as_str(data.get("title")).strip()
+        if not title:
+            raise ValueError("An Ambition needs a title.")
+        Ambition.objects.create(user=user, title=title, description=_as_str(data.get("description")))
+        return
+
+    if action == "create_season":
+        ambition = _owned(Ambition, user, data.get("ambition_id"))
+        if not ambition:
+            raise ValueError("Choose the Ambition that will become this Season's North Star.")
+        start = date_cls.fromisoformat(data["start_date"])
+        end = date_cls.fromisoformat(data["end_date"])
+        duration = (end - start).days + 1
+        if duration < 14 or duration > 182:
+            raise ValueError("A Season must last between 2 and 26 weeks.")
+        status = data.get("status", "draft")
+        if status == "active" and Season.objects.filter(user=user, status="active").exists():
+            raise ValueError("Close the current Season formally before beginning another one.")
+        if status == "draft" and Season.objects.filter(user=user, status="draft").exists():
+            raise ValueError("A Horizon is already plotted. One next Season is enough.")
+        sequence = (Season.objects.filter(user=user).order_by("-sequence").values_list("sequence", flat=True).first() or 0) + 1
+        Season.objects.create(
+            user=user, ambition=ambition, sequence=sequence, name=_as_str(data.get("name")),
+            north_star=_as_str(data.get("north_star")), operating_bearing=_as_str(data.get("operating_bearing")),
+            start_date=start, end_date=end, completion_mode=data.get("completion_mode", "fixed_term"),
+            status=status if status in {"draft", "active"} else "draft",
+        )
+        return
+
+    if action == "create_project":
+        ambition = _owned(Ambition, user, data.get("ambition_id")) if data.get("ambition_id") else None
+        season = _owned(Season, user, data.get("season_id")) if data.get("season_id") else None
+        if season:
+            ambition = season.ambition
+        if not ambition:
+            raise ValueError("Every Project belongs to an Ambition. Choose one.")
+        title = _as_str(data.get("title")).strip()
+        if not title:
+            raise ValueError("A Project needs a title.")
+        project = Project.objects.create(
+            user=user, ambition=ambition, season=season, title=title,
+            thesis=_as_str(data.get("thesis")), finish_line=_as_str(data.get("finish_line")),
+            evidence=_as_str(data.get("evidence")), state=data.get("state", "idea"),
+        )
+        task_titles = [
+            _as_str(item).strip()
+            for item in (data.get("tasks") if isinstance(data.get("tasks"), list) else [])
+            if _as_str(item).strip()
+        ][:MAX_PROJECT_TASKS]
+        if task_titles:
+            ProjectTask.objects.bulk_create([
+                ProjectTask(project=project, title=title[:240], sort_order=index)
+                for index, title in enumerate(task_titles)
+            ])
+        return
+
+    if action == "set_project_state":
+        project = _owned(Project, user, data.get("project_id"))
+        if not project:
+            raise ValueError("Project not found.")
+        state = data.get("state")
+        if state not in {"idea", "on_course", "victory", "to_revisit"}:
+            raise ValueError("Unknown Project state.")
+        if state == "victory" and (
+            not project.tasks.exists() or project.tasks.filter(completed_at__isnull=True).exists()
+        ):
+            raise ValueError("Complete every required Task before declaring Project Victory.")
+        was_victory = project.state == "victory"
+        project.state = state
+        project.completed_at = now if state == "victory" else None
+        project.save(update_fields=["state", "completed_at", "updated_at"])
+        if state == "victory" and not was_victory:
+            WakeEvent.objects.create(user=user, event_type="project_victory", occurred_at=now, title=project.title, project=project)
+            focus = WeeklyMainFocus.objects.filter(user=user, week_start=_week_start(), project=project, completed_at__isnull=True).first()
+            if focus:
+                focus.completed_at = now
+                focus.save(update_fields=["completed_at", "updated_at"])
+                WakeEvent.objects.create(
+                    user=user, event_type="main_focus_completed", occurred_at=now,
+                    title=project.title, project=project,
+                    metadata={"week_start": _iso(focus.week_start)},
+                )
+        return
+
+    if action == "create_task":
+        project = _owned(Project, user, data.get("project_id"))
+        title = _as_str(data.get("title")).strip()
+        if not project or not title:
+            raise ValueError("A Task needs a Project and title.")
+        if project.tasks.count() >= MAX_PROJECT_TASKS:
+            raise ValueError(f"A Project holds at most {MAX_PROJECT_TASKS} Tasks.")
+        ProjectTask.objects.create(project=project, title=title[:240], description=_as_str(data.get("description")))
+        return
+
+    if action == "complete_task":
+        task = ProjectTask.objects.filter(project__user=user, pk=data.get("task_id")).select_related("project").first()
+        if not task:
+            raise ValueError("Task not found.")
+        if not DailyPlanTask.objects.filter(
+            plan__user=user,
+            plan__date=timezone.localdate(),
+            task=task,
+        ).exists():
+            raise ValueError("Choose and lock this Task into Today before completing it.")
+        if task.dependencies.filter(prerequisite__completed_at__isnull=True).exists():
+            raise ValueError("Complete this Task's prerequisites first.")
+        if task.completed_at:
+            return
+        task.completed_at = now
+        task.save(update_fields=["completed_at", "updated_at"])
+        WakeEvent.objects.create(
+            user=user, event_type="task_completed", occurred_at=now,
+            title=task.title, project=task.project, metadata={"task_id": str(task.id)},
+        )
+        _record_project_victory(user, task.project, now)
+        return
+
+    if action == "set_main_focus":
+        if WeeklyMainFocus.objects.filter(user=user, week_start=_week_start()).exists():
+            raise ValueError("This week's Main Focus is locked.")
+        project = _owned(Project, user, data.get("project_id"))
+        active_season = Season.objects.filter(user=user, status="active").first()
+        if not project or project.state != "on_course" or not active_season or project.season_id != active_season.id:
+            raise ValueError("Choose one On Course Project from the active Season.")
+        WeeklyMainFocus.objects.create(
+            user=user, week_start=_week_start(), project=project,
+            finish_line=project.finish_line or project.title,
+        )
+        return
+
+    if action == "set_health_focus":
+        if WeeklyHealthFocus.objects.filter(user=user, week_start=_week_start()).exists():
+            raise ValueError("This week's Upkeep is locked.")
+        title = _as_str(data.get("title")).strip()
+        metric = data.get("metric_type")
+        if not title or metric not in dict(WeeklyHealthFocus.METRIC_CHOICES):
+            raise ValueError("Give the Upkeep a title and measurement pattern.")
+        season = _owned(Season, user, data.get("season_id")) if data.get("season_id") else None
+        WeeklyHealthFocus.objects.create(
+            user=user, week_start=_week_start(), season=season, title=title, metric_type=metric,
+            unit=_as_str(data.get("unit")), target_value=_decimal(data.get("target_value"), "1"),
+            target_days=max(1, min(7, int(data.get("target_days") or 1))),
+            scheduled_days=data.get("scheduled_days") if isinstance(data.get("scheduled_days"), list) else [],
+        )
+        return
+
+    if action == "set_daily_plan":
+        if DailyPlan.objects.filter(user=user, date=timezone.localdate()).exists():
+            raise ValueError("Today's Tasks are already locked.")
+        task_ids = data.get("task_ids")
+        if not isinstance(task_ids, list) or not 1 <= len(task_ids) <= 3 or len(set(task_ids)) != len(task_ids):
+            raise ValueError("Choose between one and three different Tasks.")
+        tasks = list(ProjectTask.objects.filter(project__user=user, pk__in=task_ids, completed_at__isnull=True))
+        if len(tasks) != len(task_ids):
+            raise ValueError("One of the selected Tasks is unavailable or already complete.")
+        focus = WeeklyMainFocus.objects.filter(user=user, week_start=_week_start()).first()
+        if focus and not focus.completed_at and not any(task.project_id == focus.project_id for task in tasks):
+            raise ValueError("Include at least one Task from this week's Main Focus Project.")
+        by_id = {str(task.id): task for task in tasks}
+        plan = DailyPlan.objects.create(user=user, date=timezone.localdate(), locked_at=now)
+        DailyPlanTask.objects.bulk_create([
+            DailyPlanTask(plan=plan, task=by_id[task_id], position=position)
+            for position, task_id in enumerate(task_ids)
+        ])
+        return
+
+    if action == "log_health":
+        focus = WeeklyHealthFocus.objects.filter(user=user, week_start=_week_start()).first()
+        if not focus:
+            raise ValueError("Create this week's Upkeep first.")
+        today = timezone.localdate()
+        entry_date = date_cls.fromisoformat(data.get("date") or _iso(today))
+        # Upkeep is evidence of a day lived, so it may only be recorded on that
+        # day. A same-day mistake can be corrected or cleared; once the day is
+        # gone the record stands.
+        if entry_date != today:
+            raise ValueError("Upkeep can only be logged on the day it happens.")
+        if not focus.week_start <= entry_date <= focus.week_start + timedelta(days=6):
+            raise ValueError("Upkeep evidence belongs to the week it was committed to.")
+        value = _decimal(data.get("value"))
+        if value:
+            HealthEntry.objects.update_or_create(
+                focus=focus, date=entry_date,
+                defaults={"value": value, "note": _as_str(data.get("note"))},
+            )
+        else:
+            # clearing the day is the same-day undo
+            HealthEntry.objects.filter(focus=focus, date=entry_date).delete()
+        WakeEvent.objects.filter(
+            user=user, event_type="health_logged", metadata__date=_iso(entry_date),
+        ).delete()
+        if value:
+            WakeEvent.objects.create(
+                user=user, event_type="health_logged", occurred_at=now, title=focus.title,
+                metadata={"value": str(value), "unit": focus.unit, "date": _iso(entry_date)},
+            )
+        focus.refresh_from_db()
+        met = _health_completed(focus)
+        if met and not focus.completed_at:
+            focus.completed_at = now
+            focus.save(update_fields=["completed_at", "updated_at"])
+            WakeEvent.objects.create(
+                user=user, event_type="health_focus_completed", occurred_at=now, title=focus.title,
+                metadata={"week_start": _iso(focus.week_start), "season_id": str(focus.season_id) if focus.season_id else None},
+            )
+        elif not met and focus.completed_at:
+            # a correction dropped the week back below its target
+            focus.completed_at = None
+            focus.save(update_fields=["completed_at", "updated_at"])
+            WakeEvent.objects.filter(
+                user=user, event_type="health_focus_completed",
+                metadata__week_start=_iso(focus.week_start),
+            ).delete()
+        return
+
+    if action == "start_watch":
+        if FocusWatch.objects.filter(user=user, status="underway").exists():
+            raise ValueError("A Focus Watch is already underway.")
+        task = None
+        if data.get("task_id"):
+            task = ProjectTask.objects.filter(project__user=user, pk=data["task_id"]).first()
+        FocusWatch.objects.create(user=user, task=task, started_at=now, planned_minutes=50, status="underway")
+        return
+
+    if action == "end_watch":
+        watch = FocusWatch.objects.filter(user=user, status="underway").order_by("-started_at").first()
+        if not watch:
+            raise ValueError("No Focus Watch is underway.")
+        watch.ended_at = now
+        watch.status = "completed" if now >= watch.started_at + timedelta(minutes=50) else "ended_early"
+        watch.save(update_fields=["ended_at", "status"])
+        if watch.status == "completed":
+            WakeEvent.objects.create(
+                user=user, event_type="watch_completed", occurred_at=now,
+                title="50-minute Focus Watch", project=watch.task.project if watch.task_id else None,
+            )
+        return
+
+    raise ValueError("Unknown LifeCompass action.")
+
+
+@csrf_protect
+@require_http_methods(["GET", "POST"])
+def v2_data(request):
+    if request.method == "GET":
+        if not request.user.is_authenticated:
+            return JsonResponse({"data": _demo_state()})
+        return JsonResponse({"data": _serialize_v2(request.user)})
+
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Sign in to save private LifeCompass data."}, status=401)
+    if len(request.body) > MAX_PAYLOAD_BYTES:
+        return JsonResponse({"error": "Payload too large."}, status=413)
+    try:
+        payload = json.loads(request.body)
+        action = payload.get("action")
+        data = payload.get("data") or {}
+        if not isinstance(data, dict):
+            raise ValueError("Expected an action data object.")
+        _apply_v2_action(request.user, action, data)
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc) or "Invalid request."}, status=400)
+    return JsonResponse({"status": "ok", "data": _serialize_v2(request.user)})

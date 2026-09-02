@@ -1,0 +1,334 @@
+{% load static %}
+<!doctype html>
+<html lang="en" data-appearance="auto">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <meta name="description" content="LifeCompass turns enduring ambitions into finite seasons of deliberate progress.">
+    <title>LifeCompass</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="{% static 'life_compass/v2.css' %}?v=20260903h">
+    <script type="module" src="{% static 'life_compass/v2.js' %}?v=20260903h"></script>
+  </head>
+  <body
+    data-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}"
+    data-api-url="{% url 'life_compass:v2_data' %}"
+    data-initial-view="{{ initial_view|default:'today' }}"
+    data-login-url="{% url 'life_compass:login' %}"
+  >
+    <header class="lc-header">
+      <a class="lc-brand" href="{% url 'life_compass:home' %}" aria-label="LifeCompass home">
+        <span class="lc-brand-mark" aria-hidden="true"><i class="bi bi-compass"></i></span>
+        <span>LifeCompass</span>
+      </a>
+      <nav class="lc-primary-nav" aria-label="Primary">
+        <button type="button" data-view-button="today"><i class="bi bi-brightness-alt-high" aria-hidden="true"></i>Today</button>
+        <button type="button" data-view-button="projects"><i class="bi bi-bullseye" aria-hidden="true"></i>Projects</button>
+        <button type="button" data-view-button="season"><i class="bi bi-award" aria-hidden="true"></i>Season</button>
+        <button type="button" data-view-button="map"><i class="bi bi-map" aria-hidden="true"></i>Map</button>
+      </nav>
+      <div class="lc-header-tools">
+        <div class="lc-appearance" aria-label="Appearance">
+          <button type="button" data-appearance-button="auto">Auto</button>
+          <button type="button" data-appearance-button="dawn">Dawn</button>
+          <button type="button" data-appearance-button="dusk">Dusk</button>
+        </div>
+        {% if request.user.is_authenticated %}
+          <span class="lc-private-badge">Private</span>
+          <form method="post" action="{% url 'life_compass:logout' %}">{% csrf_token %}<button class="lc-text-button" type="submit">Sign out</button></form>
+        {% else %}
+          <span class="lc-demo-badge">Public demo</span>
+          <a class="lc-text-button" href="{% url 'life_compass:login' %}">Sign in</a>
+        {% endif %}
+      </div>
+    </header>
+
+    {% if not request.user.is_authenticated %}
+      <aside class="lc-demo-notice">
+        <span>Generic demonstration data. Changes remain in this browser and never touch a private account.</span>
+        <button type="button" class="lc-text-button" data-reset-demo>Reset demo</button>
+      </aside>
+    {% endif %}
+
+    <main class="lc-shell" aria-live="polite">
+      <section class="lc-view" data-view="today" hidden>
+        <div class="lc-band lc-band--today">
+          <div class="lc-band-body">
+            <p class="lc-kicker" data-today-context>North Star</p>
+            <h1 class="lc-band-title" data-today-north-star>Plot a Season to set a North Star.</h1>
+            <div class="lc-band-foot"><span class="lc-band-meta" data-today-date></span></div>
+          </div>
+          <div class="lc-band-side">
+            <div class="lc-mini lc-mini--main" data-main-focus></div>
+            <div class="lc-mini lc-mini--health" data-health-mini></div>
+          </div>
+        </div>
+
+        <div class="lc-today-grid">
+          <div class="lc-today-main">
+            <section class="lc-panel lc-rail-navy lc-work-panel">
+              <div class="lc-panel-heading">
+                <div class="lc-work-title"><span class="lc-sub" data-work-lock></span><h2>Today’s Work</h2></div>
+                <div class="lc-work-tally">
+                  <b data-task-count>0<span> / 3</span></b>
+                  <span class="lc-day-verdict" data-day-verdict>the day is not yet earned</span>
+                  <button type="button" class="lc-text-button" data-begin-watch>Focus Watch</button>
+                </div>
+              </div>
+              <div class="lc-task-list" data-today-tasks></div>
+              <div class="lc-work-health" data-health-focus></div>
+              <div class="lc-work-foot">
+                <span>Crossing any one Task earns the day.</span>
+                <span class="lc-work-foot-note">Chosen from Projects · locked at dawn</span>
+              </div>
+            </section>
+
+            <section class="lc-panel lc-rail-brass lc-chain-panel">
+              <div class="lc-panel-heading">
+                <div><h2>The chain</h2><p class="lc-sub" data-chain-count>0 days</p></div>
+                <span class="lc-count" data-chain-meta></span>
+              </div>
+              <div class="lc-chain" data-chain aria-label="Fourteen-day Project work chain"></div>
+            </section>
+          </div>
+
+          <div class="lc-today-side">
+            <section class="lc-panel lc-rail-sea lc-month-panel" data-month-panel></section>
+
+            <section class="lc-panel lc-rail-brass lc-wake-panel">
+              <div class="lc-panel-heading"><div><h2>Today’s Wake</h2></div><span class="lc-count" data-wake-count></span></div>
+              <div data-today-wake></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="lc-view" data-view="projects" hidden>
+        <div class="lc-band lc-band--projects">
+          <div class="lc-band-body">
+            <p class="lc-kicker">Outcomes</p>
+            <h1 class="lc-band-title">Projects create victories.</h1>
+            <p class="lc-band-meta lc-band-flow"><b>Ambitions</b> create <b>Projects</b> &middot; <b>Projects</b> create <b>Tasks</b> &middot; completed <b>Tasks</b> become <b>Victories</b></p>
+            <div class="lc-band-foot lc-filter-row" data-project-filters>
+              <button type="button" data-project-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-project-filter="idea">Ideas</button>
+              <button type="button" data-project-filter="on_course">On Course</button>
+              <button type="button" data-project-filter="victory">Victories</button>
+              <button type="button" data-project-filter="to_revisit">To Revisit</button>
+            </div>
+          </div>
+          <div class="lc-band-side">
+            <button class="lc-primary-button lc-private-control" type="button" data-open-dialog="project-dialog">Plot a Project</button>
+            <label class="lc-band-select"><span>Season</span><select data-project-season-filter><option value="all">All Seasons</option></select></label>
+          </div>
+        </div>
+        <div class="lc-project-board" data-project-board></div>
+        <section class="lc-project-detail-panel is-empty" data-project-detail-panel></section>
+      </section>
+
+      <section class="lc-view" data-view="season" hidden>
+        <div data-season-dashboard></div>
+      </section>
+
+      <section class="lc-view" data-view="map" hidden>
+        <div class="lc-band lc-band--map">
+          <div class="lc-band-body">
+            <p class="lc-kicker">The Map</p>
+            <h1 class="lc-band-title">Direction, made visible.</h1>
+            <nav class="lc-band-foot lc-filter-row lc-map-nav" aria-label="Map sections">
+              <button type="button" data-map-view-button="overview" aria-pressed="true">Overview</button>
+              <button type="button" data-map-view-button="ambitions">Ambitions</button>
+              <button type="button" data-map-view-button="seasons">Seasons</button>
+            </nav>
+          </div>
+          <div class="lc-band-side">
+            <button type="button" class="lc-band-line" data-open-dialog="thesis-dialog"><span class="lc-band-line-k">The Thesis</span><span class="lc-band-line-t">Finished work compounds; unfinished work only accumulates.</span></button>
+            <button type="button" class="lc-band-line lc-private-control" data-open-dialog="profile-dialog"><span class="lc-band-line-k">Purpose</span><span class="lc-band-line-t" data-purpose>The whole life stays visible while one Season receives your effort.</span></button>
+            <div class="lc-band-line is-static"><span class="lc-band-line-k">Under way</span><span class="lc-band-line-t" data-passage></span></div>
+          </div>
+        </div>
+
+        <section data-map-view="overview">
+          <div class="lc-route-heading"><p class="lc-kicker">The route</p><span>Past · present · drafted future</span></div>
+          <div class="lc-season-route" data-season-route></div>
+          <div class="lc-map-foundations">
+            <section class="lc-panel">
+              <button type="button" class="lc-inline-edit lc-private-control" data-open-dialog="bearings-dialog"><span><p class="lc-kicker">This Season</p><h2>Operating Bearings</h2></span></button>
+              <div data-operating-bearing></div>
+            </section>
+            <section class="lc-panel">
+              <button type="button" class="lc-inline-edit lc-private-control" data-open-dialog="profile-dialog"><span><p class="lc-kicker">Enduring</p><h2>Principles</h2></span></button>
+              <div data-principles></div>
+            </section>
+          </div>
+        </section>
+
+        <section data-map-view="ambitions" hidden>
+          <div class="lc-section-heading">
+            <div><p class="lc-kicker">Enduring direction</p><h2>Ambitions</h2></div>
+            <button type="button" class="lc-primary-button lc-private-control" data-open-dialog="ambition-dialog">New Ambition</button>
+          </div>
+          <div class="lc-ambition-grid" data-ambitions></div>
+        </section>
+
+        <section data-map-view="seasons" hidden>
+          <div class="lc-section-heading"><div><p class="lc-kicker">The record</p><h2>Seasons</h2><p>Open a Season to read its calendar, required outcomes and bearings.</p></div><button type="button" class="lc-primary-button lc-private-control" data-plot-season-button data-open-dialog="season-dialog">Plot a Season</button></div>
+          <div class="lc-season-archive" data-season-archive></div>
+        </section>
+      </section>
+    </main>
+
+    <div class="lc-toast" data-toast role="status" hidden></div>
+
+    <dialog class="lc-dialog" id="profile-dialog">
+      <form method="dialog" data-form="profile">
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">Map overview</p><h2>Edit direction</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <label>Purpose<textarea name="purpose" rows="4" required></textarea></label>
+        <span class="lc-field-label">Principles <span class="lc-field-note">A short phrase and the plain reason it matters.</span></span>
+        <div class="lc-pair-editor" data-pair-editor data-pair-name="principles">
+          <div class="lc-pair-rows" data-pair-rows></div>
+          <button type="button" class="lc-secondary-button lc-task-editor-add" data-add-pair-row>+ Add a principle</button>
+        </div>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Save</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog" id="ambition-dialog">
+      <form method="dialog" data-form="ambition">
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction</p><h2>Create an Ambition</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <label>Title<input name="title" required maxlength="180"></label>
+        <label>What does this direction mean?<textarea name="description" rows="4"></textarea></label>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Create</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog" id="season-dialog">
+      <form method="dialog" data-form="season">
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">Finite campaign</p><h2>Plot a Season</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <label>North Star Ambition<select name="ambition_id" required></select><span class="lc-field-note">The Ambition you choose becomes the North Star for this Season.</span></label>
+        <label>Season name<input name="name" placeholder="Public Proof"></label>
+        <label>Season outcome<textarea name="north_star" rows="3" required maxlength="140" data-counted placeholder="What will this finite Season make true?"></textarea><span class="lc-counter" data-counter>0 / 140</span></label>
+        <span class="lc-field-label">Operating Bearings <span class="lc-field-note">A short phrase and the plain reason it matters.</span></span>
+        <div class="lc-pair-editor" data-pair-editor data-pair-name="operating_bearing">
+          <div class="lc-pair-rows" data-pair-rows></div>
+          <button type="button" class="lc-secondary-button lc-task-editor-add" data-add-pair-row>+ Add a bearing</button>
+        </div>
+        <div class="lc-form-grid"><label>Start<input type="date" name="start_date" required></label><label>Length<select name="duration_weeks"><option value="4">4 weeks</option><option value="8" selected>8 weeks</option><option value="12">12 weeks</option><option value="16">16 weeks</option><option value="26">26 weeks</option><option value="custom">Custom hard end</option></select></label></div>
+        <label>Hard end<input type="date" name="end_date" required></label>
+        <label>State<select name="status"><option value="draft">Plot as the Horizon</option><option value="active">Begin active Season</option></select></label>
+        <p class="lc-field-note">A Season lasts 2–26 weeks. It ends when its required Projects reach Victory or the hard end arrives. Once active, its Ambition and dates cannot be escaped or replaced.</p>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Create</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog" id="project-dialog">
+      <form method="dialog" data-form="project">
+        <div class="lc-dialog-heading"><div><h2>Plot a Project</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <p class="lc-dialog-explainer">An <strong>Ambition</strong> is an enduring direction. A <strong>Project</strong> is a finite piece of work that serves it, finished by completing its <strong>Tasks</strong>. Ambitions create Projects; Projects create Tasks; completed Tasks become Victories.</p>
+        <label>Name<input name="title" required placeholder="NEM Curtailment Note"></label>
+        <label>Ambition it serves<select name="ambition_id" required><option value="" disabled selected>Choose an Ambition</option></select></label>
+        <label>Thesis <span class="lc-field-note">Why is this worth doing?</span><textarea name="thesis" rows="3"></textarea></label>
+        <div class="lc-task-editor" data-task-editor>
+          <span class="lc-field-label">Tasks</span>
+          <div class="lc-task-editor-rows" data-task-rows></div>
+          <button type="button" class="lc-secondary-button lc-task-editor-add" data-add-task-row>+ Add a task</button>
+        </div>
+        <label>State<select name="state"><option value="idea">Idea</option><option value="on_course">On Course</option><option value="to_revisit">To Revisit</option></select></label>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Create</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog" id="main-focus-dialog">
+      <form method="dialog" data-form="main_focus">
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">One course this week</p><h2>Set the Main Focus</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <label>Project<select name="project_id" required></select></label>
+        <p class="lc-field-note">This Project is the weekly commitment. The Main Focus completes only when every required Project Task is complete and the Project reaches Victory.</p>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Set focus</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog" id="bearings-dialog">
+      <form method="dialog" data-form="bearings">
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">How this crossing is sailed</p><h2>Edit Operating Bearings</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <p class="lc-field-note">Bearings are tactical rules for the current Season. They may be clarified without changing the North Star, required Projects or hard end.</p>
+        <span class="lc-field-label">Operating Bearings <span class="lc-field-note">A short phrase and the plain reason it matters.</span></span>
+        <div class="lc-pair-editor" data-pair-editor data-pair-name="operating_bearing">
+          <div class="lc-pair-rows" data-pair-rows></div>
+          <button type="button" class="lc-secondary-button lc-task-editor-add" data-add-pair-row>+ Add a bearing</button>
+        </div>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Save Bearings</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog" id="health-focus-dialog">
+      <form method="dialog" data-form="health_focus">
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">Season condition</p><h2>Define this week’s Upkeep</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <label>What will you do?<input name="title" required placeholder="Run 30 km this week"></label>
+        <label>How is it measured?<select name="metric_type" required><option value="weekly_total">A weekly total</option><option value="days">On a number of days</option><option value="daily_threshold">Reach a threshold on a number of days</option><option value="every_scheduled_day">Reach a threshold every scheduled day</option><option value="single">One achievement</option></select></label>
+        <div class="lc-form-grid"><label>Target amount<input type="number" min="0" step="0.01" name="target_value" value="1" required></label><label>Unit<input name="unit" placeholder="km, minutes, steps"></label></div>
+        <label>Required days<input type="number" min="1" max="7" name="target_days" value="1"></label>
+        <label>Scheduled days <span class="lc-field-note">Optional, comma separated: mon, wed, fri</span><input name="scheduled_days"></label>
+        <p class="lc-health-preview" data-health-preview></p>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Set focus</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog" id="daily-plan-dialog">
+      <form method="dialog" data-form="daily_plan">
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">Before the day begins</p><h2>Choose Today’s Tasks</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <p class="lc-field-note">Choose one to three required Tasks. At least one must come from the Main Focus Project. Once locked, the list cannot be changed today.</p>
+        <div class="lc-daily-picker" data-daily-task-picker></div>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Lock Today’s Tasks</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="lc-dialog lc-project-dialog" id="ambition-detail-dialog">
+      <div data-ambition-detail></div>
+    </dialog>
+
+    <dialog class="lc-watch-overlay" id="watch-dialog" aria-label="Focus Watch">
+      <div class="lc-watch-inner">
+        <p class="lc-kicker">Focusing on</p>
+        <h2 class="lc-watch-task" data-watch-task>A fifty-minute crossing</h2>
+        <div class="lc-watch-dial">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="lc-dial-track" cx="100" cy="100" r="88"/>
+            <circle class="lc-dial-run" cx="100" cy="100" r="88" data-watch-dial transform="rotate(-90 100 100)"/>
+          </svg>
+        </div>
+        <div class="lc-watch-clock" data-watch-time>50:00</div>
+        <p class="lc-watch-note" data-watch-copy>No pause, no resume.</p>
+        <div class="lc-watch-actions" data-watch-actions></div>
+      </div>
+    </dialog>
+
+    <dialog class="lc-dialog lc-thesis-dialog" id="thesis-dialog">
+      <div>
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">How LifeCompass works</p><h2>The Thesis</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+
+        <p class="lc-thesis-lede">LifeCompass turns enduring <b>Ambitions</b> into finite <b>Seasons</b> of deliberate progress. The Map keeps the whole direction visible; the Season decides what matters now; Today advances exactly one thing.</p>
+
+        <p class="lc-thesis-chain"><b>Purpose</b> → <b>Ambitions</b> → <b>North Star</b> → <b>Season</b> → <b>Projects</b> → <b>Tasks</b> → <b>Wake</b></p>
+
+        <div class="lc-thesis-grid">
+          <section><p class="lc-label">Ambition</p><p>An enduring direction that never “completes”. Everything else hangs off one.</p></section>
+          <section><p class="lc-label">Season</p><p>A fixed 2–26 week campaign. One Ambition becomes its <b>North Star</b>; one sentence states the outcome. Its dates and Ambition cannot be escaped once it begins.</p></section>
+          <section><p class="lc-label">Project</p><p>A finite outcome serving one Ambition, made of up to nine required Tasks. Completing the last Task is automatic <b>Victory</b> — there is no manual “done”.</p></section>
+          <section><p class="lc-label">Main Focus</p><p>One active-Season Project chosen each week. It completes only when that Project reaches Victory. Set once, then locked.</p></section>
+          <section><p class="lc-label">Upkeep</p><p>A measurable weekly condition that keeps the vessel sound. It is logged on the day it happens, recorded beside the work, never instead of it, and never earns a Needle Day.</p></section>
+          <section><p class="lc-label">Today’s Work</p><p>One to three Tasks chosen before the day starts, then locked. At least one must come from the Main Focus Project. Crossing any one Task earns the day.</p></section>
+          <section><p class="lc-label">The chain</p><p>Fourteen days of evidence. A terracotta mark is a day you crossed real Project work. The point is not a perfect month — it is that the runs get longer.</p></section>
+          <section><p class="lc-label">Focus Watch</p><p>Always fifty minutes. Ready, Underway, Completed or Ended Early. No pause, no resume.</p></section>
+          <section><p class="lc-label">The Wake</p><p>Append-only evidence. Every crossing flows up: Task → Wake → chain → month → Season record.</p></section>
+        </div>
+
+        <p class="lc-thesis-foot">One course at a time. One meaningful Task today. Never lose sight of the distance travelled.</p>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-primary-button">Close</button></div>
+      </div>
+    </dialog>
+  </body>
+</html>

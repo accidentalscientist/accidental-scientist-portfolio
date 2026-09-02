@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 from datetime import timedelta
 from types import SimpleNamespace
@@ -255,3 +256,104 @@ class ImportIdempotencyTests(TestCase):
             call_command('import_elite_articles', '--publish')
 
         self.assertEqual(BlogPost.objects.filter(slug='demo-article').count(), 1)
+
+
+# A minimal valid 1x1 PNG, enough for ImageField/Pillow to accept on save.
+_PNG_1PX = bytes.fromhex(
+    '89504e470d0a1a0a0000000d49484452000000010000000108020000009077'
+    '53de0000000c49444154089963f8cf00000001010027187a5b0000000049454e44ae426082'
+)
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class ImportFigureStorageTests(TestCase):
+    """The import must not leave an orphan media file on disk for every figure on
+    every re-import (the cause of media/blog growing to ~90% dead weight)."""
+
+    def setUp(self):
+        self.media_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media_root, ignore_errors=True)
+        self.source_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.source_root, ignore_errors=True)
+
+    def _write_package(self, folder, slug, *, cover='99-synthesis-board.png',
+                       figures=('part3_02.png', 'part3_04.png')):
+        pkg = os.path.join(self.source_root, 'articles', folder)
+        os.makedirs(pkg)
+        with open(os.path.join(pkg, 'article.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# Demo\n\n' + '\n\n'.join(f'[[image{i + 1}]]' for i in range(len(figures))))
+        for name in (cover, *figures):
+            with open(os.path.join(pkg, name), 'wb') as handle:
+                handle.write(_PNG_1PX)
+        with open(os.path.join(pkg, 'metadata.json'), 'w', encoding='utf-8') as handle:
+            json.dump({
+                'title': f'Demo {slug}', 'slug': slug, 'category': 'energy',
+                'summary': 'A demo.', 'key_takeaway': 'Stable paths.',
+                'cover_image': cover,
+                'inline_figures': [
+                    {'file': name, 'caption': f'Figure {i + 1}'}
+                    for i, name in enumerate(figures)
+                ],
+            }, handle)
+        return pkg
+
+    def _blog_files(self):
+        base = os.path.join(self.media_root, 'blog')
+        found = []
+        for root, _, names in os.walk(base):
+            for name in names:
+                found.append(os.path.relpath(os.path.join(root, name), self.media_root).replace('\\', '/'))
+        return sorted(found)
+
+    def test_reimport_keeps_one_file_per_figure(self):
+        self._write_package('01_demo', 'demo-a')
+        with override_settings(ELITE_ARTICLES_DIR=self.source_root, MEDIA_ROOT=self.media_root):
+            call_command('import_elite_articles', '--publish')
+            first = self._blog_files()
+            call_command('import_elite_articles', '--publish')
+            call_command('import_elite_articles', '--publish')
+            second = self._blog_files()
+
+        self.assertEqual(first, second)
+        self.assertEqual(len(second), 3)  # one cover + two inline figures, no suffixed copies
+        self.assertTrue(all(path.startswith('blog/demo-a/') for path in second), second)
+
+    def test_shared_figure_names_across_packages_do_not_collide(self):
+        self._write_package('01_demo', 'demo-a')
+        self._write_package('02_demo', 'demo-b')
+        with override_settings(ELITE_ARTICLES_DIR=self.source_root, MEDIA_ROOT=self.media_root):
+            call_command('import_elite_articles', '--publish')
+            call_command('import_elite_articles', '--publish')
+
+        files = self._blog_files()
+        self.assertEqual(len(files), 6)
+        self.assertIn('blog/demo-a/99-synthesis-board.png', files)
+        self.assertIn('blog/demo-b/99-synthesis-board.png', files)
+
+    def test_shortened_figure_list_drops_stale_rows_and_files(self):
+        self._write_package('01_demo', 'demo-a', figures=('part3_02.png', 'part3_04.png', 'part3_05.png'))
+        with override_settings(ELITE_ARTICLES_DIR=self.source_root, MEDIA_ROOT=self.media_root):
+            call_command('import_elite_articles', '--publish')
+            self.assertEqual(BlogImage.objects.count(), 3)
+
+            shutil.rmtree(os.path.join(self.source_root, 'articles'))
+            self._write_package('01_demo', 'demo-a', figures=('part3_02.png',))
+            call_command('import_elite_articles', '--publish')
+
+        self.assertEqual(BlogImage.objects.count(), 1)
+        self.assertEqual(self._blog_files(), ['blog/demo-a/99-synthesis-board.png', 'blog/demo-a/part3_02.png'])
+
+    def test_prune_orphan_media_reports_then_deletes(self):
+        self._write_package('01_demo', 'demo-a')
+        with override_settings(ELITE_ARTICLES_DIR=self.source_root, MEDIA_ROOT=self.media_root):
+            call_command('import_elite_articles', '--publish')
+            orphan = os.path.join(self.media_root, 'blog', 'demo-a', 'left-behind.png')
+            with open(orphan, 'wb') as handle:
+                handle.write(_PNG_1PX)
+
+            call_command('prune_orphan_media')
+            self.assertTrue(os.path.exists(orphan))  # dry run leaves it
+
+            call_command('prune_orphan_media', '--delete')
+            self.assertFalse(os.path.exists(orphan))
+            self.assertEqual(len(self._blog_files()), 3)  # the referenced files survive

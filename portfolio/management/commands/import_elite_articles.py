@@ -9,6 +9,45 @@ from django.utils.dateparse import parse_date
 from portfolio.models import BlogImage, BlogPost
 
 
+def _store_figure(field_file, slug, source_path):
+    """Store ``source_path`` for an article image field at a stable, per-article
+    path and overwrite any previous file for that slot in place.
+
+    The destination is always ``blog/<slug>/<source basename>``. Namespacing by
+    slug stops the generic figure names every package reuses (``99-synthesis-board.png``,
+    ``part3_02.png``) from colliding across articles, and overwriting in place
+    stops Django's ``get_available_name`` from minting a fresh ``_XXXXXXX`` copy on
+    every re-import. Without this, one idempotent ``import_elite_articles`` run per
+    content update left a new orphan image on disk for every figure in the corpus.
+
+    The write is skipped when an identical file (same size) is already in place.
+    """
+    storage = field_file.storage
+    desired_rel = f'{slug}/{source_path.name}'
+    desired_name = f'blog/{desired_rel}'
+    source_size = source_path.stat().st_size
+
+    # A file recorded under any other name is a stale predecessor for this slot
+    # (a pre-namespacing flat path, or a get_available_name suffix): remove it so
+    # the repoint does not leave the old copy orphaned on disk.
+    if field_file.name and field_file.name != desired_name:
+        storage.delete(field_file.name)
+
+    if (
+        field_file.name == desired_name
+        and storage.exists(desired_name)
+        and storage.size(desired_name) == source_size
+    ):
+        return False
+
+    if storage.exists(desired_name):
+        storage.delete(desired_name)
+
+    with source_path.open('rb') as handle:
+        field_file.save(desired_rel, File(handle), save=False)
+    return True
+
+
 class Command(BaseCommand):
     help = 'Import structured Elite Analytics article packages into BlogPost records.'
 
@@ -60,6 +99,7 @@ class Command(BaseCommand):
             if missing:
                 raise CommandError(f'{package.name} is missing: {", ".join(sorted(missing))}')
 
+            slug = metadata['slug']
             sources = metadata.get('source_notebooks', [])
             defaults = {
                 'title': metadata['title'],
@@ -82,7 +122,7 @@ class Command(BaseCommand):
                 defaults['published'] = published_date
 
             post, created = BlogPost.objects.update_or_create(
-                slug=metadata['slug'],
+                slug=slug,
                 defaults=defaults,
             )
 
@@ -91,20 +131,28 @@ class Command(BaseCommand):
                 cover_path = package / cover_image
                 if not cover_path.is_file():
                     raise CommandError(f'Cover image does not exist: {cover_path}')
-                if not post.image or not post.image.name.endswith(cover_path.name):
-                    with cover_path.open('rb') as image_file:
-                        post.image.save(cover_path.name, File(image_file), save=True)
+                if _store_figure(post.image, slug, cover_path):
+                    post.save(update_fields=['image'])
+            elif post.image:
+                # The package dropped its cover: don't leave the old file behind.
+                post.image.delete(save=True)
 
-            for order, figure in enumerate(metadata.get('inline_figures', [])):
+            figures = metadata.get('inline_figures', [])
+            for order, figure in enumerate(figures):
                 figure_path = package / figure['file']
                 if not figure_path.is_file():
                     raise CommandError(f'Inline figure does not exist: {figure_path}')
                 image, _ = BlogImage.objects.get_or_create(post=post, order=order)
                 image.caption = figure.get('caption', '')
-                if not image.image or not image.image.name.endswith(figure_path.name):
-                    with figure_path.open('rb') as image_file:
-                        image.image.save(figure_path.name, File(image_file), save=False)
+                _store_figure(image.image, slug, figure_path)
                 image.save()
+
+            # A shortened figure list leaves higher-order rows (and their files)
+            # pointing at figures the article no longer shows.
+            stale = BlogImage.objects.filter(post=post, order__gte=len(figures))
+            for image in stale:
+                image.image.delete(save=False)
+            stale.delete()
 
             imported += 1
             self.stdout.write(self.style.SUCCESS(

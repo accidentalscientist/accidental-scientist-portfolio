@@ -1,12 +1,29 @@
 import json
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import CalendarMark, KanbanCard, Strategy, WeeklyFocus
+from .models import (
+    Ambition,
+    CalendarMark,
+    DailyPlan,
+    DailyPlanTask,
+    FocusWatch,
+    KanbanCard,
+    Project,
+    ProjectTask,
+    Season,
+    Strategy,
+    WakeEvent,
+    WeeklyFocus,
+    WeeklyHealthFocus,
+    WeeklyMainFocus,
+)
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
@@ -20,58 +37,282 @@ class LifeCompassPageTests(TestCase):
         response = self.client.get(reverse('life_compass:home'))
         self.assertContains(response, 'data-authenticated="false"')
 
-    def test_execution_has_edit_only_daily_task_reset(self):
-        response = self.client.get(reverse('life_compass:execution'))
-        self.assertContains(response, 'id="reset-day"')
-        self.assertContains(response, 'aria-label="Clear completed daily task slots"')
-        self.assertContains(response, 'id="reset-day-hint"')
-        self.assertContains(response, 'When all three daily tasks are done, Reset clears the slots so you can add three new ones.')
-        self.assertContains(response, 'data-edit-only')
-        self.assertContains(response, 'disabled')
-        self.assertRegex(response.content.decode(), r'execution-[\w-]+\.js')
-        self.assertRegex(response.content.decode(), r'sync-[\w-]+\.css')
+    def test_v2_navigation_and_streamlined_map_are_present(self):
+        response = self.client.get(reverse('life_compass:home'))
+        self.assertContains(response, 'data-view-button="today"')
+        self.assertContains(response, 'data-view-button="projects"')
+        self.assertContains(response, 'data-view-button="season"')
+        self.assertContains(response, 'data-view-button="map"')
+        self.assertContains(response, 'data-map-view-button="overview"')
+        self.assertContains(response, 'data-map-view-button="ambitions"')
+        self.assertContains(response, 'data-map-view-button="seasons"')
+        self.assertNotContains(response, 'data-map-view-button="logbook"')
 
-    def test_daily_task_reset_only_replaces_daily_slots(self):
-        asset_dir = Path(settings.BASE_DIR) / 'life_compass/static/life_compass/assets'
-        javascript = next(asset_dir.glob('execution-*.js')).read_text(encoding='utf-8')
+    def test_public_page_explains_demo_privacy_boundary(self):
+        response = self.client.get(reverse('life_compass:home'))
+        self.assertContains(response, 'Generic demonstration data')
+        self.assertContains(response, 'never touch a private account')
 
-        self.assertIn("Clear today's three task slots? Completed tasks will stay completed.", javascript)
-        # Checked as a bare array literal, not tied to a specific minified
-        # variable name on the left — that's an implementation detail the
-        # bundler is free to rename, and has (single-letter names shift
-        # whenever unrelated source changes move things around).
-        empty_slot = '{text:"",done:!1,projectId:null,subtaskId:null}'
-        self.assertIn(f'[{empty_slot},{empty_slot},{empty_slot}]', javascript)
+    def test_watch_copy_has_no_pause_or_resume_control(self):
+        response = self.client.get(reverse('life_compass:home'))
+        self.assertContains(response, 'No pause, no resume')
+        self.assertNotContains(response, '>Pause<')
+        self.assertNotContains(response, '>Resume<')
 
-        stylesheet = next(asset_dir.glob('sync-*.css')).read_text(encoding='utf-8')
-        self.assertIn('#reset-day:disabled', stylesheet)
-        self.assertIn('.reset-day-wrap.is-locked:hover .reset-day-hint', stylesheet)
+    def test_readable_v2_assets_are_loaded(self):
+        response = self.client.get(reverse('life_compass:home'))
+        self.assertContains(response, '/static/life_compass/v2.js')
+        self.assertContains(response, '/static/life_compass/v2.css')
 
-    def test_execution_first_pass_visual_hierarchy(self):
-        response = self.client.get(reverse('life_compass:execution'))
 
-        self.assertContains(response, 'class="panel execution-hero execution-focus-strip"')
-        self.assertContains(response, 'id="focus-main"', count=1)
-        self.assertContains(response, 'id="focus-secondary"', count=1)
-        self.assertContains(response, 'id="focus-health"', count=1)
-        self.assertContains(response, 'id="execution-north-star"', count=1)
-        self.assertContains(response, 'Projects Kanban')
-        self.assertContains(response, 'Move Ideas Forward.')
-        self.assertContains(response, '<h2>X Calendar.</h2>', html=True)
-        self.assertContains(response, 'Move The Needle.')
-        self.assertContains(response, 'href="#icon-sailboat"')
-        self.assertContains(response, 'href="#icon-anchor"')
-        self.assertContains(response, 'href="#icon-lighthouse"')
-        self.assertContains(response, 'href="#icon-wheel"')
-        self.assertContains(response, 'id="back-site-hint"')
-        self.assertContains(response, 'class="nav-icon-hint"')
-        self.assertContains(response, 'id="open-archive" data-edit-only')
-        asset_dir = Path(settings.BASE_DIR) / 'life_compass/static/life_compass/assets'
-        visual_css = next(asset_dir.glob('sync-*.css')).read_text(encoding='utf-8')
-        self.assertIn('.calendar-panel .day-cell', visual_css)
-        self.assertIn('url(/static/life_compass/assets/sail-hero.png)', visual_css)
-        self.assertIn('url(/static/life_compass/assets/roman-bireme-explorer.webp)', visual_css)
-        self.assertIn('background-size:cover', visual_css)
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class LifeCompassV2Tests(TestCase):
+    def setUp(self):
+        self.user_a = User.objects.create_user('v2_user_a', password='pw12345a')
+        self.user_b = User.objects.create_user('v2_user_b', password='pw12345b')
+        self.url = reverse('life_compass:v2_data')
+
+    def post_action(self, action, data=None):
+        return self.client.post(
+            self.url,
+            data=json.dumps({'action': action, 'data': data or {}}),
+            content_type='application/json',
+        )
+
+    def test_anonymous_get_returns_generic_demo_without_querying_user_rows(self):
+        Ambition.objects.create(user=self.user_a, title='PRIVATE AMBITION')
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['mode'], 'demo')
+        self.assertNotIn('PRIVATE AMBITION', json.dumps(data))
+        self.assertTrue(data['ambitions'])
+
+    def test_anonymous_cannot_write_v2_data(self):
+        response = self.post_action('create_ambition', {'title': 'Must not save'})
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(Ambition.objects.filter(title='Must not save').exists())
+
+    def test_private_get_is_empty_and_does_not_fall_back_to_demo(self):
+        self.client.login(username='v2_user_a', password='pw12345a')
+        data = self.client.get(self.url).json()['data']
+        self.assertEqual(data['mode'], 'private')
+        self.assertEqual(data['ambitions'], [])
+        self.assertEqual(data['projects'], [])
+
+    def test_private_ambitions_are_isolated_by_user(self):
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('create_ambition', {'title': 'User A direction'})
+        self.assertEqual(response.status_code, 200)
+        self.client.logout()
+        self.client.login(username='v2_user_b', password='pw12345b')
+        data = self.client.get(self.url).json()['data']
+        self.assertNotIn('User A direction', json.dumps(data))
+
+    def test_project_task_completion_creates_needle_event(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        project = Project.objects.create(user=self.user_a, ambition=ambition, title='Publish guide', state='on_course')
+        task = ProjectTask.objects.create(project=project, title='Write draft')
+        plan = DailyPlan.objects.create(
+            user=self.user_a,
+            date=timezone.localdate(),
+            locked_at=timezone.now(),
+        )
+        DailyPlanTask.objects.create(plan=plan, task=task, position=0)
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('complete_task', {'task_id': str(task.id)})
+        self.assertEqual(response.status_code, 200)
+        task.refresh_from_db()
+        self.assertIsNotNone(task.completed_at)
+        self.assertTrue(WakeEvent.objects.filter(user=self.user_a, event_type='task_completed', project=project).exists())
+
+    def test_task_must_be_locked_into_today_before_completion(self):
+        project = Project.objects.create(user=self.user_a, title='Publish guide', state='on_course')
+        task = ProjectTask.objects.create(project=project, title='Write draft')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('complete_task', {'task_id': str(task.id)})
+        self.assertEqual(response.status_code, 400)
+        task.refresh_from_db()
+        self.assertIsNone(task.completed_at)
+
+    def test_daily_plan_is_locked_and_includes_main_focus_work(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        main_project = Project.objects.create(user=self.user_a, ambition=ambition, title='Main course', state='on_course')
+        other_project = Project.objects.create(user=self.user_a, ambition=ambition, title='Other course', state='on_course')
+        main_task = ProjectTask.objects.create(project=main_project, title='Main task')
+        other_task = ProjectTask.objects.create(project=other_project, title='Other task')
+        WeeklyMainFocus.objects.create(
+            user=self.user_a,
+            week_start=timezone.localdate() - timedelta(days=timezone.localdate().weekday()),
+            project=main_project,
+            finish_line='Cross the line',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        rejected = self.post_action('set_daily_plan', {'task_ids': [str(other_task.id)]})
+        self.assertEqual(rejected.status_code, 400)
+        accepted = self.post_action('set_daily_plan', {'task_ids': [str(main_task.id), str(other_task.id)]})
+        self.assertEqual(accepted.status_code, 200)
+        second = self.post_action('set_daily_plan', {'task_ids': [str(main_task.id)]})
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(DailyPlanTask.objects.filter(plan__user=self.user_a).count(), 2)
+
+    def test_weekly_focuses_are_immutable_after_setting(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        season = Season.objects.create(
+            user=self.user_a,
+            ambition=ambition,
+            north_star='Publish useful work',
+            start_date=timezone.localdate() - timedelta(days=7),
+            end_date=timezone.localdate() + timedelta(days=35),
+            status='active',
+        )
+        project = Project.objects.create(user=self.user_a, ambition=ambition, season=season, title='Publish guide', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        first_main = self.post_action('set_main_focus', {'project_id': str(project.id), 'finish_line': 'Publish draft'})
+        second_main = self.post_action('set_main_focus', {'project_id': str(project.id), 'finish_line': 'Revise draft'})
+        self.assertEqual(first_main.status_code, 200)
+        self.assertEqual(second_main.status_code, 400)
+        health = {'title': 'Walk', 'metric_type': 'daily_threshold', 'unit': 'steps', 'target_value': 8000, 'target_days': 5}
+        self.assertEqual(self.post_action('set_health_focus', health).status_code, 200)
+        self.assertEqual(self.post_action('set_health_focus', health).status_code, 400)
+
+    def test_final_project_task_completes_project_and_weekly_focus(self):
+        project = Project.objects.create(user=self.user_a, title='Publish guide', state='on_course')
+        task = ProjectTask.objects.create(project=project, title='Publish final draft')
+        focus = WeeklyMainFocus.objects.create(
+            user=self.user_a,
+            week_start=timezone.localdate() - timedelta(days=timezone.localdate().weekday()),
+            project=project,
+            finish_line='Publish the draft',
+        )
+        plan = DailyPlan.objects.create(user=self.user_a, date=timezone.localdate(), locked_at=timezone.now())
+        DailyPlanTask.objects.create(plan=plan, task=task, position=0)
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('complete_task', {'task_id': str(task.id)})
+        self.assertEqual(response.status_code, 200)
+        project.refresh_from_db()
+        focus.refresh_from_db()
+        self.assertEqual(project.state, 'victory')
+        self.assertIsNotNone(focus.completed_at)
+        self.assertTrue(WakeEvent.objects.filter(user=self.user_a, event_type='project_victory').exists())
+        self.assertTrue(WakeEvent.objects.filter(user=self.user_a, event_type='main_focus_completed').exists())
+
+    def test_main_focus_cannot_be_completed_directly(self):
+        project = Project.objects.create(user=self.user_a, title='Publish guide', state='on_course')
+        WeeklyMainFocus.objects.create(
+            user=self.user_a,
+            week_start=timezone.localdate() - timedelta(days=timezone.localdate().weekday()),
+            project=project,
+            finish_line='Publish the draft',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('complete_main_focus')
+        self.assertEqual(response.status_code, 400)
+
+    def test_health_log_does_not_create_project_needle_event(self):
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        WeeklyHealthFocus.objects.create(
+            user=self.user_a,
+            week_start=monday,
+            title='Move on five days',
+            metric_type='days',
+            unit='days',
+            target_value=1,
+            target_days=5,
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('log_health', {'date': timezone.localdate().isoformat(), 'value': 1})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(WakeEvent.objects.filter(user=self.user_a, event_type='health_logged').exists())
+        self.assertFalse(WakeEvent.objects.filter(user=self.user_a, event_type='task_completed').exists())
+
+    def test_watch_is_fixed_to_fifty_minutes_and_has_no_pause_action(self):
+        self.client.login(username='v2_user_a', password='pw12345a')
+        start = self.post_action('start_watch')
+        self.assertEqual(start.status_code, 200)
+        watch = FocusWatch.objects.get(user=self.user_a)
+        self.assertEqual(watch.planned_minutes, 50)
+        self.assertEqual(watch.status, 'underway')
+        pause = self.post_action('pause_watch')
+        self.assertEqual(pause.status_code, 400)
+        watch.refresh_from_db()
+        self.assertEqual(watch.status, 'underway')
+
+    def test_new_active_season_cannot_silently_close_current_season(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        Season.objects.create(
+            user=self.user_a,
+            ambition=ambition,
+            north_star='Finish the current crossing',
+            start_date=today - timedelta(days=14),
+            end_date=today + timedelta(days=42),
+            status='active',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('create_season', {
+            'ambition_id': str(ambition.id),
+            'north_star': 'Start another crossing',
+            'start_date': today.isoformat(),
+            'end_date': (today + timedelta(days=28)).isoformat(),
+            'status': 'active',
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Season.objects.filter(user=self.user_a, status='active').count(), 1)
+
+    def test_only_one_horizon_can_be_plotted(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        Season.objects.create(
+            user=self.user_a,
+            ambition=ambition,
+            north_star='First future outcome',
+            start_date=today + timedelta(days=60),
+            end_date=today + timedelta(days=88),
+            status='draft',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('create_season', {
+            'ambition_id': str(ambition.id),
+            'north_star': 'An escape hatch',
+            'start_date': (today + timedelta(days=90)).isoformat(),
+            'end_date': (today + timedelta(days=118)).isoformat(),
+            'status': 'draft',
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Season.objects.filter(user=self.user_a, status='draft').count(), 1)
+
+    def test_active_season_can_hold_multiple_operating_bearings(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        season = Season.objects.create(
+            user=self.user_a,
+            ambition=ambition,
+            north_star='Publish useful work',
+            start_date=today - timedelta(days=7),
+            end_date=today + timedelta(days=35),
+            status='active',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('save_season_bearings', {
+            'season_id': str(season.id),
+            'operating_bearing': 'Useful over impressive.\nReturn to the course each day.',
+        })
+        self.assertEqual(response.status_code, 200)
+        season.refresh_from_db()
+        self.assertEqual(season.operating_bearing.splitlines(), [
+            'Useful over impressive.',
+            'Return to the course each day.',
+        ])
+
+    def test_project_victory_requires_every_required_task(self):
+        project = Project.objects.create(user=self.user_a, title='Publish guide', state='on_course')
+        ProjectTask.objects.create(project=project, title='Write draft')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('set_project_state', {'project_id': str(project.id), 'state': 'victory'})
+        self.assertEqual(response.status_code, 400)
+        project.refresh_from_db()
+        self.assertEqual(project.state, 'on_course')
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])

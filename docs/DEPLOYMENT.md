@@ -205,6 +205,22 @@ sudo -u thibault bash -c 'cd /home/thibault/accidental-scientist-portfolio && ve
 
 Before importing, confirm the article repository has no unpushed local packages. Project catalogue rows and categories are database content and must be maintained through Django admin or an intentional data migration. Media referenced by those rows must exist in the production media store.
 
+### Media store hygiene
+
+From `v2.8.11`, `import_elite_articles` stores every figure at `media/blog/<slug>/<basename>` and overwrites it in place, so an unchanged re-import rewrites nothing and a changed figure replaces its own file. Before `v2.8.11` the command re-copied every figure on each run under a fresh `…_XXXXXXX.png` name; production has accumulated one orphan per figure per historical import.
+
+One-time cleanup, run once on the first deploy of `v2.8.11` **after** the import above has completed on the new code (so rows have been repointed to the `<slug>/` paths):
+
+```bash
+# 1. Confirm a media backup / volume snapshot exists and record its timestamp.
+# 2. Dry run — review the count, the size total, and a sample of paths.
+sudo -u thibault bash -c 'cd /home/thibault/accidental-scientist-portfolio && venv/bin/python manage.py prune_orphan_media'
+# 3. Delete once the report looks right.
+sudo -u thibault bash -c 'cd /home/thibault/accidental-scientist-portfolio && venv/bin/python manage.py prune_orphan_media --delete'
+```
+
+`prune_orphan_media` only ever removes image files under `media/blog` and `media/projects` that no `BlogPost`, `BlogImage` or `Project` row references; it does not touch the database, `fuel_data_uploads/`, or `stillpoint/`. After `v2.8.11` a routine content update needs only the dry run as a spot check — steady-state orphan growth should be zero.
+
 ## 3.2 NEM Dashboard fuel mix
 
 Normal operation is direct AEMO ingestion:

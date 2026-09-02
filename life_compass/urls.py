@@ -17,4 +17,5 @@ urlpatterns = [
     ),
     path("logout/", auth_views.LogoutView.as_view(next_page="/projects/"), name="logout"),
     path("api/data/", views.sync_data, name="sync_data"),
+    path("api/v2/data/", views.v2_data, name="v2_data"),
 ]

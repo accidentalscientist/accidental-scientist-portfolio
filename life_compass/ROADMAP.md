@@ -1,0 +1,78 @@
+# LifeCompass — roadmap
+
+Ideas accepted but not yet built. Ordered by the pass that proposed them.
+Implemented work is recorded in `V2_DESIGN.md`, not here.
+
+## Reverted — needs a different treatment
+
+### 0. Record across every Season (Map)
+Built and pulled the same day: four figures (Seasons sailed, Victories, Days earned,
+longest run) over a column chart of marked-day rate per Season.
+
+**Why it came out:** it unbalanced the Map. Overview is already a route of five Season
+cards plus Bearings and Principles; a fourth block of statistics made the page read as a
+dashboard rather than a chart of direction. The figures themselves are worth keeping —
+they need somewhere that is about the record rather than the route. Candidates: a fourth
+Map tab, or the head of the Seasons tab.
+
+## Tier 3 — from the *Today Redesign — second pass* review (2026-09-02)
+
+Accepted in principle, deferred after Tier 1 and 2 shipped.
+
+### 1. Season header stat row
+Put `1 VICTORIES · 3/8 REQ. TASKS · 21 DAYS EARNED · 21 DAYS LEFT` inline in the Season
+header as four figures, the way the design does.
+
+**Open question:** we currently say it as a sentence in the band's right third
+(*"3 required Projects still between you and Victory"*), which carries a verdict the
+figures do not. Take the figures only if we can keep the verdict somewhere.
+
+### 2. Calendar day-cell anatomy
+Three corners, no collision: day number top-left, `×` top-right, Upkeep `●` bottom-left.
+We centre the `×` and tuck Upkeep top-right, which is why the `×` had to grow to 3.2rem
+to read clearly. Fixing the anatomy would let it shrink again.
+
+### 3. Two-line calendar legend
+Split *what a day means* from *what a week means*:
+
+```
+× PROJECT TASK · ● UPKEEP
+▬ WEEK MAIN FOCUS MET · ▬ UPKEEP MET
+```
+
+Partly done — the legend now wraps at `.lc-lg-break`. Remaining work is the visual
+separation between the two lines.
+
+### 4. Vitality as a distinct Ambition
+Give the health Ambition its own treatment: olive rail, `RUNS BESIDE EVERY SEASON`
+kicker, footer `EVERY SEASON · CONDITION · UPKEEP`. It renders the thesis as a card —
+health supports the crossing without competing to be the North Star. Needs no new data.
+
+## Carried from the `3ae2ef10` artifact review (2026-09-02)
+
+### 5. The wax seal for hold-to-cross
+Replace the plain hold-to-complete circle with a stamped seal that presses closed
+(`--seal-face` terracotta). The most characterful control in that design, and it maps
+onto a gesture we already have.
+
+### 6. Section glyphs
+A small drawn glyph per panel head — rose, wheel, ship, anchor, sextant, seal, flag,
+chain, log. We use Bootstrap Icons in the nav only.
+
+### 7. Two-tone panel fill
+`linear-gradient(180deg, var(--card), var(--card-2))` on every panel, so large panels
+stop reading as flat slabs. Try the Season ledger first.
+
+### 8. A second rule weight
+Introduce `--line-soft` for rules *within* a panel, lighter than the panel border.
+One weight for both is why dense panels like Required outcomes read busy.
+
+## Known gaps
+
+- The Upkeep **target** is immutable once set — a mis-typed target ruins the week.
+  Allow edits until the first entry lands.
+- Upkeep history is visible only for the current week.
+- Closed Seasons in the demo data have no `main_focus_history`, so route cards read
+  `0/0 Main` for them.
+- Everything should be clickable through to its own view. Projects and Seasons now are;
+  Ambitions still open a dialog.
