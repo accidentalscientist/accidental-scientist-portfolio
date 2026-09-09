@@ -11,6 +11,7 @@ let currentView = body.dataset.initialView || "today";
 let currentMapView = "overview";
 let currentProjectFilter = "all";
 let selectedProject = null;
+let seasonCalMonth = null; // the month shown on the Season calendar, or null for the current one
 let viewedSeason = null; // a Season id when reading one that is not the active crossing
 let currentProjectSeason = "all";
 let watchTimer = null;
@@ -168,7 +169,8 @@ function applyDemoAction(action, data) {
     const ambitionId = season?.ambition_id || data.ambition_id || null;
     if (!ambitionId) throw new Error("Every Project belongs to an Ambition. Choose one.");
     const {tasks = [], ...projectData} = data;
-    const project = {id: crypto.randomUUID(), completed_at: null, thesis: "", finish_line: "", evidence: "", ...projectData, ambition_id: ambitionId};
+    // a plotted Project is always an Idea; the other states are earned later
+    const project = {id: crypto.randomUUID(), completed_at: null, thesis: "", finish_line: "", evidence: "", ...projectData, ambition_id: ambitionId, state: "idea"};
     state.projects.push(project);
     tasks.slice(0, MAX_PROJECT_TASKS).forEach(title => state.tasks.push({id: crypto.randomUUID(), project_id: project.id, title, description: "", completed_at: null}));
   }
@@ -215,7 +217,7 @@ function applyDemoAction(action, data) {
     if (season) season.operating_bearing = data.operating_bearing || "";
   }
   if (action === "set_health_focus") {
-    if (state.health_focus) throw new Error("This week's Upkeep is locked.");
+    if (state.health_focus) throw new Error("This week's Vitality is locked.");
     const existingEntries = state.health_focus?.entries || [];
     state.health_focus = {id: state.health_focus?.id || crypto.randomUUID(), week_start: dateIso(startOfWeek(new Date())), season_id: data.season_id || activeSeason()?.id || null, completed_at: null, entries: existingEntries, ...data};
     state.health_focus_history = [...(state.health_focus_history || []), {week_start: state.health_focus.week_start, season_id: state.health_focus.season_id, title: state.health_focus.title, completed_at: null}];
@@ -223,7 +225,7 @@ function applyDemoAction(action, data) {
   if (action === "log_health" && state.health_focus) {
     const focus = state.health_focus;
     const entry = {date: data.date || todayIso(), value: Number(data.value), note: data.note || ""};
-    if (entry.date !== todayIso()) throw new Error("Upkeep can only be logged on the day it happens.");
+    if (entry.date !== todayIso()) throw new Error("Vitality can only be logged on the day it happens.");
     const index = focus.entries.findIndex(item => item.date === entry.date);
     if (!entry.value) { if (index >= 0) focus.entries.splice(index, 1); }
     else if (index >= 0) focus.entries[index] = entry;
@@ -239,6 +241,17 @@ function applyDemoAction(action, data) {
     } else if (!met && focus.completed_at) {
       focus.completed_at = null;
       if (history) history.completed_at = null;
+    }
+  }
+  if (action === "save_project_details") {
+    const project = state.projects.find(item => item.id === data.project_id);
+    if (project) Object.assign(project, {thesis: data.thesis || "", finish_line: data.finish_line || "", evidence: data.evidence || ""});
+  }
+  if (action === "save_task_details") {
+    const task = state.tasks.find(item => item.id === data.task_id);
+    if (task) {
+      if (data.title) task.title = data.title;
+      task.description = data.description || "";
     }
   }
   if (action === "set_daily_plan") {
@@ -295,6 +308,32 @@ function bindDialogOpeners(root) {
   }));
 }
 
+/* Both weekly commitments reset on Monday. Until they are set, the week has no
+   destination — so Today says so plainly rather than leaving two quiet
+   placeholders in the hero. */
+function renderWeekPrompt() {
+  const target = qs("[data-week-prompt]");
+  if (!target) return;
+  const needsMain = !state.main_focus;
+  const needsHealth = !state.health_focus;
+  if (!needsMain && !needsHealth) { target.hidden = true; target.innerHTML = ""; return; }
+
+  const monday = startOfWeek(parseDate(todayIso()));
+  const isMonday = parseDate(todayIso()).getDay() === 1;
+  const missing = [needsMain ? "Main Focus" : null, needsHealth ? "Vitality" : null].filter(Boolean);
+  target.hidden = false;
+  target.innerHTML = `<div class="lc-week-prompt-main">`
+      + `<p class="lc-kicker">${isMonday ? "A new week" : `Week of ${fmtDate(dateIso(monday), {day: "numeric", month: "long"})}`}</p>`
+      + `<h2>Set this week's ${missing.join(" and ")}.</h2>`
+      + `<p class="lc-guidance">The week has no destination until it is chosen, and it locks once set.</p>`
+    + `</div>`
+    + `<div class="lc-week-prompt-actions">`
+      + (needsMain ? `<button type="button" class="lc-primary-button lc-private-control" data-open-dialog="main-focus-dialog">Set the Main Focus</button>` : "")
+      + (needsHealth ? `<button type="button" class="lc-secondary-button lc-private-control" data-open-dialog="health-focus-dialog">Set this week's Vitality</button>` : "")
+    + `</div>`;
+  bindDialogOpeners(target);
+}
+
 function renderToday() {
   const season = activeSeason();
   qs("[data-today-context]").textContent = season
@@ -303,6 +342,7 @@ function renderToday() {
   qs("[data-today-north-star]").textContent = season?.north_star || "Plot a Season from the Map to set a North Star.";
   const dateEl = qs("[data-today-date]");
   if (dateEl) dateEl.textContent = new Intl.DateTimeFormat("en-AU", {timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long"}).format(new Date());
+  renderWeekPrompt();
   renderMainFocus();
   renderHealthMini();
   renderTodayTasks();
@@ -380,7 +420,7 @@ function renderHealthMini() {
   const target = qs("[data-health-mini]");
   const focus = state.health_focus;
   if (!focus) {
-    target.innerHTML = `<p class="lc-mini-k">Upkeep · this week</p><button type="button" class="lc-mini-set lc-private-control" data-open-dialog="health-focus-dialog">Define this week's Upkeep &rarr;</button>`;
+    target.innerHTML = `<p class="lc-mini-k">Vitality · this week</p><button type="button" class="lc-mini-set lc-private-control" data-open-dialog="health-focus-dialog">Define this week's Vitality &rarr;</button>`;
     bindDialogOpeners(target);
     return;
   }
@@ -388,7 +428,7 @@ function renderHealthMini() {
   const complete = Boolean(focus.completed_at || progress.value >= progress.target);
   const today = (focus.entries || []).find(entry => entry.date === todayIso());
   const loggedToday = healthDayCounts(focus, today);
-  target.innerHTML = `<p class="lc-mini-k">Upkeep · this week</p>`
+  target.innerHTML = `<p class="lc-mini-k">Vitality · this week</p>`
     + `<div class="lc-mini-title ${complete ? "is-done" : ""}">${esc(focus.title)}</div>`
     + `<div class="lc-mini-prog">${dotSegments(progress.value, progress.target)}<small>${esc(progress.label)}</small>`
     + `<button type="button" class="lc-mini-log ${loggedToday ? "is-logged" : ""}" data-hero-log>${loggedToday ? "Logged ✓" : "Log today"}</button></div>`;
@@ -400,7 +440,7 @@ function renderHealthMini() {
       return;
     }
     const next = loggedToday ? 0 : Number(focus.target_value || 1);
-    try { await act("log_health", {date: todayIso(), value: next}); showToast(next ? "Today marked in the Upkeep record." : "Today cleared."); }
+    try { await act("log_health", {date: todayIso(), value: next}); showToast(next ? "Today marked in the Vitality record." : "Today cleared."); }
     catch (error) { showToast(error.message, true); }
   });
 }
@@ -431,7 +471,7 @@ function healthSentence(focus) {
   return `Complete one achievement of at least ${focus.target_value} ${focus.unit || "units"}.`;
 }
 
-/* An Upkeep commitment is either a frequency (a day either counts or it does not) or
+/* An Vitality commitment is either a frequency (a day either counts or it does not) or
    an accumulation (a number adds up across the week). The strip below adapts. */
 function healthIsFrequency(focus) {
   return ["days", "daily_threshold", "every_scheduled_day"].includes(focus.metric_type);
@@ -476,7 +516,7 @@ function renderWorkHealth() {
   }).join("");
 
   target.innerHTML = `<div class="lc-wh-row ${complete ? "is-done" : ""}">`
-    + `<div class="lc-wh-lead"><span class="lc-kicker is-plain">Upkeep</span><span class="lc-wh-title">${esc(focus.title)}</span></div>`
+    + `<div class="lc-wh-lead"><span class="lc-kicker is-plain">Vitality</span><span class="lc-wh-title">${esc(focus.title)}</span></div>`
     + `<div class="lc-hstrip">${days}</div>`
     + `<div class="lc-wh-tail"><span class="lc-wh-count">${esc(progress.label)}</span>`
     + (complete ? `<span class="lc-wh-done">Complete &#10003;</span>` : `<span class="lc-wh-hint">${frequency ? "log today" : "log today in " + esc(focus.unit || "a value")}</span>`)
@@ -488,7 +528,7 @@ function renderWorkHealth() {
     const entry = entries.find(item => item.date === iso);
     if (frequency) {
       const next = healthDayCounts(focus, entry) ? 0 : Number(focus.target_value || 1);
-      try { await act("log_health", {date: iso, value: next}); showToast(next ? "Today marked in the Upkeep record." : "Today cleared."); }
+      try { await act("log_health", {date: iso, value: next}); showToast(next ? "Today marked in the Vitality record." : "Today cleared."); }
       catch (error) { showToast(error.message, true); }
       return;
     }
@@ -506,7 +546,7 @@ function openHealthEntry(target, focus, iso, entry) {
     + `<button type="button" class="lc-text-button" data-cancel-health>Cancel</button>`;
   qs("[data-health-value]", box).focus();
   const send = async value => {
-    try { await act("log_health", {date: iso, value}); showToast("Upkeep record updated."); }
+    try { await act("log_health", {date: iso, value}); showToast("Vitality record updated."); }
     catch (error) { showToast(error.message, true); }
   };
   qs("[data-save-health]", box).addEventListener("click", () => {
@@ -601,6 +641,20 @@ function longestNeedleRun(needleSet, upto, window = 90) {
   return best;
 }
 
+/* One day on the tape. */
+function tapeDayHtml(day, needles, health, narrow, startsWeek = false) {
+  const iso = dateIso(day);
+  const isNeedle = needles.has(iso);
+  const isToday = iso === todayIso();
+  const mark = isNeedle ? "&times;" : isToday ? "&#9670;" : "";
+  return `<div class="lc-tape-day ${isNeedle ? "is-crossed" : ""} ${isToday ? "is-today" : ""} ${startsWeek ? "starts-week" : ""}" title="${fmtDate(iso)}${isNeedle ? " · Project work crossed" : ""}">`
+    + `<span class="lc-tape-mark">${mark}</span>`
+    + `<span class="lc-tape-tick"></span>`
+    + `<span class="lc-tape-lab">${narrow.format(day)}<b>${day.getDate()}</b></span>`
+    + (health.has(iso) ? `<span class="lc-tape-health" aria-hidden="true"></span>` : "")
+    + `</div>`;
+}
+
 function renderChain() {
   const target = qs("[data-chain]");
   const needles = needleDates();
@@ -611,18 +665,29 @@ function renderChain() {
   const crossed = days.filter(day => needles.has(dateIso(day))).length;
   const narrow = new Intl.DateTimeFormat("en-AU", {weekday: "narrow"});
 
-  target.innerHTML = `<div class="lc-tape">${days.map((day, index) => {
-    const iso = dateIso(day);
-    const isNeedle = needles.has(iso);
-    const isToday = iso === todayIso();
-    const mark = isNeedle ? "&times;" : isToday ? "&#9670;" : "";
-    return `<div class="lc-tape-day ${isNeedle ? "is-crossed" : ""} ${isToday ? "is-today" : ""} ${index % 7 === 0 ? "is-week" : ""}" title="${fmtDate(iso)}${isNeedle ? " · Project work crossed" : ""}">`
-      + `<span class="lc-tape-mark">${mark}</span>`
-      + `<span class="lc-tape-tick"></span>`
-      + `<span class="lc-tape-lab">${narrow.format(day)}<b>${day.getDate()}</b></span>`
-      + (health.has(iso) ? `<span class="lc-tape-health" aria-hidden="true"></span>` : "")
-      + `</div>`;
-  }).join("")}</div>`;
+  // One continuous tape, grouped by real calendar weeks. The window rarely starts
+  // on a Monday, so the groups are uneven — each verdict spans only the days of
+  // its own week, and the hairline falls exactly at every Sunday-to-Monday seam.
+  const groups = [];
+  days.forEach(day => {
+    const weekStart = dateIso(startOfWeek(day));
+    const last = groups[groups.length - 1];
+    if (last && last.weekStart === weekStart) last.days.push(day);
+    else groups.push({weekStart, days: [day]});
+  });
+
+  target.innerHTML = `<div class="lc-tape">`
+    + groups.map(group => {
+        const verdict = weekCompletionsForDate(group.weekStart);
+        const label = fmtDate(group.weekStart, {day: "numeric", month: "short"});
+        return `<div class="lc-tape-verdict" style="grid-column: span ${group.days.length}" title="Week of ${label}">`
+          + `<i class="${verdict.main ? "is-on is-main" : ""}" title="Main Focus ${verdict.main ? "met" : "not met"} in the week of ${label}"></i>`
+          + `<i class="${verdict.health ? "is-on is-health" : ""}" title="Vitality ${verdict.health ? "met" : "not met"} in the week of ${label}"></i>`
+          + `</div>`;
+      }).join("")
+    + days.map(day => tapeDayHtml(day, needles, health, narrow, day.getDay() === 1)).join("")
+    + `</div>`;
+
 
   let run = 0;
   for (let cursor = new Date(today); needles.has(dateIso(cursor)); cursor = addDays(cursor, -1)) run += 1;
@@ -704,8 +769,8 @@ function renderTodayWake() {
   const WAKE_LABEL = {
     task_completed: ["Task crossed", "×", "star"],
     project_victory: ["Project Victory", "◆", "star"],
-    health_logged: ["Upkeep logged", "●", "olive"],
-    health_focus_completed: ["Upkeep met", "●", "olive"],
+    health_logged: ["Vitality logged", "●", "olive"],
+    health_focus_completed: ["Vitality met", "●", "olive"],
     watch_completed: ["Watch completed", "◇", "brass"],
     season_closed: ["Season closed", "◈", "navy"],
   };
@@ -714,7 +779,7 @@ function renderTodayWake() {
         const [label, glyph, tone] = WAKE_LABEL[event.event_type] || ["Recorded", "·", "navy"];
         const minutes = event.metadata?.minutes || (event.event_type === "watch_completed" ? 50 : null);
         const lead = event.event_type === "watch_completed" && minutes ? `${label} · ${minutes} min` : label;
-        const source = event.project_id ? projectLabel(event.project_id) : (event.event_type.startsWith("health") ? "Upkeep evidence" : esc(event.title));
+        const source = event.project_id ? projectLabel(event.project_id) : (event.event_type.startsWith("health") ? "Vitality evidence" : esc(event.title));
         return `<div class="lc-wake-item"><time>${fmtTime(event.occurred_at)}</time>`
           + `<span><b>${esc(lead)} <i class="lc-wake-glyph is-${tone}">${glyph}</i></b><small>${esc(source)}</small></span></div>`;
       }).join("")}</div>`
@@ -733,10 +798,60 @@ function bindProjectCards(root = document) {
   });
 }
 
+/* The season filter as a drawn menu rather than a native select: the closed
+   state is gold type on the artwork, and the open list is the app's own paper. */
+function renderSeasonMenu() {
+  const root = qs("[data-season-menu]");
+  if (!root) return;
+  const options = [{id: "all", label: "All Seasons", note: ""}].concat(
+    state.seasons.map(season => ({
+      id: season.id,
+      label: `Season ${season.sequence}: ${season.name || season.north_star}`,
+      note: season.status === "active" ? "current" : season.status,
+    })));
+  const chosen = options.find(option => option.id === currentProjectSeason) || options[0];
+  qs("[data-season-menu-label]", root).textContent = chosen.label;
+  qs("[data-season-menu-list]", root).innerHTML = options.map(option =>
+    `<button type="button" role="option" aria-selected="${option.id === chosen.id}" data-season-option="${option.id}">`
+    + `<span>${esc(option.label)}</span>${option.note ? `<small>${esc(option.note)}</small>` : ""}</button>`).join("");
+}
+
+function bindSeasonMenu() {
+  const root = qs("[data-season-menu]");
+  if (!root) return;
+  const button = qs("[data-season-menu-button]", root);
+  const list = qs("[data-season-menu-list]", root);
+  const close = () => { list.hidden = true; button.setAttribute("aria-expanded", "false"); };
+  // The band clips its artwork, so the list is placed in a fixed layer over it.
+  const place = () => {
+    const rect = button.getBoundingClientRect();
+    list.style.left = `${rect.left}px`;
+    list.style.top = `${rect.bottom + 7}px`;
+    list.style.minWidth = `${rect.width}px`;
+  };
+  button.addEventListener("click", event => {
+    event.stopPropagation();
+    const open = list.hidden;
+    if (open) place();
+    list.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  });
+  window.addEventListener("resize", () => { if (!list.hidden) place(); });
+  window.addEventListener("scroll", () => { if (!list.hidden) place(); }, true);
+  list.addEventListener("click", event => {
+    const option = event.target.closest("[data-season-option]");
+    if (!option) return;
+    currentProjectSeason = option.dataset.seasonOption;
+    close();
+    renderProjects();
+  });
+  document.addEventListener("click", event => { if (!root.contains(event.target)) close(); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+}
+
 function renderProjects() {
-  const seasonSelect = qs("[data-project-season-filter]");
   if (currentProjectSeason !== "all" && !state.seasons.some(season => season.id === currentProjectSeason)) currentProjectSeason = activeSeason()?.id || "all";
-  seasonSelect.innerHTML = `<option value="all">All Seasons</option>${state.seasons.map(season => `<option value="${season.id}" ${season.id === currentProjectSeason ? "selected" : ""}>Season ${season.sequence}: ${esc(season.name || season.north_star)}${season.status === "active" ? " — current" : ""}</option>`).join("")}`;
+  renderSeasonMenu();
   const states = [
     ["idea", "Ideas"], ["on_course", "On Course"], ["victory", "Victories"], ["to_revisit", "To Revisit"],
   ];
@@ -762,9 +877,13 @@ function renderProjects() {
     const items = projects.filter(project => project.state === key);
     const head = items.slice(0, VISIBLE).map(projectCard).join("");
     const rest = items.slice(VISIBLE).map(projectCard).join("");
-    return `<section class="lc-project-column" data-column="${key}"><div class="lc-project-column-heading"><strong>${label}</strong><span>${items.length}</span></div><div class="lc-project-stack">${items.length ? head : `<div class="lc-empty">None</div>`}${rest ? `<div class="lc-project-rest" hidden>${rest}</div><button type="button" class="lc-project-more" data-project-more>Show ${items.length - VISIBLE} more</button>` : ""}</div></section>`;
+    const plot = key === "idea"
+      ? `<button type="button" class="lc-plot-card lc-private-control" data-open-dialog="project-dialog"><span>+</span>Plot a Project</button>`
+      : "";
+    return `<section class="lc-project-column" data-column="${key}"><div class="lc-project-column-heading"><strong>${label}</strong><span>${items.length}</span></div><div class="lc-project-stack">${plot}${items.length ? head : (key === "idea" ? "" : `<div class="lc-empty">None</div>`)}${rest ? `<div class="lc-project-rest" hidden>${rest}</div><button type="button" class="lc-project-more" data-project-more>Show ${items.length - VISIBLE} more</button>` : ""}</div></section>`;
   }).join("");
   bindProjectCards();
+  bindDialogOpeners(board);
   qsa("[data-project-more]").forEach(button => button.addEventListener("click", () => {
     const rest = button.previousElementSibling;
     rest.hidden = false;
@@ -793,12 +912,25 @@ function renderProjectDetail() {
   target.hidden = false;
   target.className = `lc-project-detail-panel lc-panel is-open`;
   target.dataset.state = project.state;
+  // Label or placeholder, never both saying the same thing.
+  const field = (key, label, hint, value) =>
+    `<div class="lc-detail-field"><p class="lc-label">${label}</p>`
+    + `<textarea data-detail-field="${key}" rows="2" placeholder="${hint}">${esc(value || "")}</textarea></div>`;
+  // Evidence is retrospective: it cannot be answered until the Project is sailing,
+  // so asking for it beside Landfall at plotting only invites the same sentence twice.
+  const underway = project.state !== "idea";
+
   target.innerHTML = `<div class="lc-detail-grid">
       <div class="lc-detail-main">
         <p class="lc-kicker">${esc(project.state.replaceAll("_", " "))} &middot; ${esc(ambitionById(project.ambition_id)?.title || "No Ambition")}</p>
         <h2>${esc(project.title)}</h2>
-        <p class="lc-detail-thesis">${esc(project.thesis || "No thesis written yet.")}</p>
-        <p class="lc-label">${done} of ${tasks.length} required Tasks complete</p>
+        ${field("thesis", "Thesis", "Why is this worth doing?", project.thesis)}
+        ${field("finish_line", "Landfall", "What does arrival look like?", project.finish_line)}
+        ${underway ? field("evidence", "Evidence", "What proves you arrived?", project.evidence) : ""}
+        <div class="lc-detail-actions-row">
+          <button type="button" class="lc-secondary-button lc-private-control" data-save-details>Save the record</button>
+          <span class="lc-label">${done} of ${tasks.length} required Tasks complete</span>
+        </div>
         <div class="lc-project-detail-actions">
           ${project.state === "victory" ? `<span class="lc-completion-note">Victory is immutable. The Project remains in the record.</span>` : ""}
           ${["idea", "to_revisit"].includes(project.state) ? `<button type="button" class="lc-secondary-button lc-private-control" data-project-state="on_course">Put On Course</button>` : ""}
@@ -809,12 +941,33 @@ function renderProjectDetail() {
         <div class="lc-detail-tasks-head"><p class="lc-label">Required Tasks</p><span class="lc-count">${tasks.length} / ${MAX_PROJECT_TASKS}</span></div>
         ${tasks.length ? tasks.map(task => {
           const status = task.completed_at ? "In the Wake" : planned.includes(task.id) ? "In today's Work" : "Available to choose";
-          return `<div class="lc-detail-task ${task.completed_at ? "is-done" : ""}"><span class="lc-detail-task-mark">${task.completed_at ? "×" : ""}</span><span class="lc-detail-task-title">${esc(task.title)}</span><span class="lc-detail-task-status">${status}</span></div>`;
+          return `<details class="lc-detail-task ${task.completed_at ? "is-done" : ""}">`
+            + `<summary><span class="lc-detail-task-mark">${task.completed_at ? "×" : ""}</span>`
+            + `<span class="lc-detail-task-title">${esc(task.title)}</span>`
+            + `<span class="lc-detail-task-status">${status}</span></summary>`
+            + `<div class="lc-detail-task-body">`
+            + `<textarea data-task-note="${task.id}" rows="3" placeholder="What this Task is, and what must be true to cross it.">${esc(task.description || "")}</textarea>`
+            + `<button type="button" class="lc-secondary-button lc-private-control" data-save-task="${task.id}">Save</button>`
+            + `</div></details>`;
         }).join("") : `<div class="lc-empty">No Tasks yet.</div>`}
         ${project.state !== "victory" && !atCap ? `<form class="lc-inline-add lc-private-control" data-add-task-form><input type="text" data-new-task placeholder="Add a required Task" maxlength="240" required><button type="submit" class="lc-secondary-button">Add</button></form>` : ""}
         ${atCap ? `<p class="lc-guidance">A Project holds at most ${MAX_PROJECT_TASKS} Tasks.</p>` : ""}
       </div>
     </div>`;
+  qs("[data-save-details]", target)?.addEventListener("click", async () => {
+    const read = key => qs(`[data-detail-field="${key}"]`, target)?.value.trim() || "";
+    try {
+      await act("save_project_details", {project_id: project.id, thesis: read("thesis"), finish_line: read("finish_line"), evidence: underway ? read("evidence") : (project.evidence || "")});
+      showToast("The Project record is saved.");
+    } catch (error) { showToast(error.message, true); }
+  });
+  qsa("[data-save-task]", target).forEach(button => button.addEventListener("click", async () => {
+    const id = button.dataset.saveTask;
+    try {
+      await act("save_task_details", {task_id: id, description: qs(`[data-task-note="${id}"]`, target).value.trim()});
+      showToast("The Task record is saved.");
+    } catch (error) { showToast(error.message, true); }
+  }));
   qs("[data-add-task-form]", target)?.addEventListener("submit", async event => {
     event.preventDefault();
     const title = qs("[data-new-task]", target).value.trim();
@@ -1060,6 +1213,7 @@ function monthsPanel(season) {
 /* Every Season — closed, active, drafted — is read in the Season view. */
 function openSeason(id) {
   viewedSeason = id === activeSeason()?.id ? null : id;
+  seasonCalMonth = null;
   seasonTab = "dashboard";
   setView("season");
   renderSeason();
@@ -1115,9 +1269,12 @@ function renderSeason() {
     </div>
     <div class="lc-band-side">
       ${isViewing ? `<button type="button" class="lc-primary-button" data-back-to-active>Back to the current Season</button>` : ""}
-      <p class="lc-band-meta">${season.status === "closed"
-        ? `Crossing recorded &middot; ${timing.weeks} weeks &middot; ${verdictState}`
-        : `<b>${timing.remaining}</b> days left &middot; week <b>${timing.current}</b> of ${timing.weeks} &middot; ${verdictState}`}</p>
+      <div class="lc-band-line is-static"><span class="lc-band-line-k">${season.status === "closed" ? "Crossing recorded" : "Time remaining"}</span>
+        <span class="lc-band-line-t">${season.status === "closed"
+          ? `${timing.weeks} weeks sailed`
+          : `<b>${timing.remaining}</b> days left &middot; week <b>${timing.current}</b> of ${timing.weeks}`}</span></div>
+      <div class="lc-band-line is-static"><span class="lc-band-line-k">Distance to Victory</span>
+        <span class="lc-band-line-t">${verdictState}</span></div>
     </div>
   </div>`;
   const tabs = "";
@@ -1126,6 +1283,10 @@ function renderSeason() {
   const kept = seasonFocusStats(season);
   const daysWorkedPct = Math.round(needles / Math.max(daysElapsed, 1) * 100);
   const perWeek = (completedTasks / Math.max(timing.current, 1)).toFixed(1);
+  // the effort warning is only shown when a required Project really has nothing
+  const untouched = projects.filter(project => project.state !== "victory"
+    && tasksForProject(project.id).length
+    && !effort.some(item => item.title === project.title));
   const stat = (value, sub, label, tone = "") =>
     `<div class="${tone}"><strong>${value}${sub ? `<span>/${sub}</span>` : ""}</strong><small>${label}</small></div>`;
 
@@ -1135,12 +1296,12 @@ function renderSeason() {
         ? `<div class="lc-side-focus is-main"><span class="lc-sub">Closing reflection</span><strong>${esc(season.closing_reflection || (season.status === "draft" ? "Not yet begun." : "No closing reflection recorded."))}</strong></div>`
           + (season.completion_evidence?.length ? `<div class="lc-side-focus is-health"><span class="lc-sub">Completion evidence</span><strong>${season.completion_evidence.map(esc).join(" &middot; ")}</strong></div>` : "")
         : `<div class="lc-side-focus is-main"><span class="lc-sub">Main Focus · this week</span><strong>${state.main_focus ? esc(projectLabel(state.main_focus.project_id)) : "Not set"}</strong></div>`
-          + `<div class="lc-side-focus is-health"><span class="lc-sub">Upkeep · this week</span><strong>${state.health_focus ? esc(state.health_focus.title) : "Not set"}</strong></div>`}
+          + `<div class="lc-side-focus is-health"><span class="lc-sub">Vitality · this week</span><strong>${state.health_focus ? esc(state.health_focus.title) : "Not set"}</strong></div>`}
       <div class="lc-score-grid">
         ${stat(victories, projects.length, "Victories")}
         ${stat(completedTasks, seasonTasks.length, "Req. Tasks")}
-        ${stat(kept.mainComplete, kept.mainTotal, "Main weeks")}
-        ${stat(kept.healthComplete, kept.healthTotal, "Upkeep weeks")}
+        ${stat(kept.mainComplete, kept.mainTotal, "Main weeks", "is-main")}
+        ${stat(kept.healthComplete, kept.healthTotal, "Vitality weeks", "is-health")}
         ${stat(needles, "", "Needle Days")}
         ${stat(perWeek, "", "Tasks / week")}
       </div>
@@ -1154,7 +1315,9 @@ function renderSeason() {
           ? `<div class="lc-effort-bar">${effort.map((item, index) => `<i style="flex:${item.days};background:${EFFORT_COLOURS[index % EFFORT_COLOURS.length]}" title="${esc(item.title)} · ${item.days}d"></i>`).join("")}</div>`
             + `<div class="lc-effort-key">${effort.map((item, index) => `<span><i style="background:${EFFORT_COLOURS[index % EFFORT_COLOURS.length]}"></i>${esc(item.title)} · ${item.days}d</span>`).join("")}</div>`
           : `<div class="lc-empty">No Project Tasks completed yet.</div>`}
-        <p class="lc-guidance">A strong chain can still leave a required Project untouched.</p>
+        ${untouched.length
+          ? `<p class="lc-guidance is-warning">A strong chain has still left ${untouched.map(p => esc(p.title)).join(", ")} untouched.</p>`
+          : ""}
       </div>
     </section>`;
 
@@ -1166,15 +1329,32 @@ function renderSeason() {
       + `<div class="lc-progress-track"><div class="lc-progress-fill" style="--progress:${progress}%"></div></div>`
       + `<span class="lc-season-project-state ${project.state === "victory" ? "is-victory" : ""}">${esc(label)}</span></div>`; }).join("") : `<div class="lc-empty">No Projects assigned.</div>`}</div>${drift ? `<div class="lc-drift"><strong>Drift Warning</strong><br>${esc(drift.title)} has received no Project Task completion in nine days.</div>` : ""}</section>`;
 
-  // three measures across the top, then the calendar with outcomes beside it
-  const measures = `<div class="lc-season-measures">${comparisonPanel(season)}${monthsPanel(season)}${ledger}</div>`;
-  const dashboard = measures + `<div class="lc-season-top">${calendar}<div class="lc-season-sidebar">${projectList}</div></div>`;
+  // The calendar is the page. Every measure sits in the rail beside it —
+  // nothing above it, nothing below it.
+  const dashboard = `<div class="lc-season-top">${calendar}`
+    + `<div class="lc-season-sidebar">${ledger}${comparisonPanel(season)}${monthsPanel(season)}${projectList}</div></div>`;
 
   target.innerHTML = `${band}${tabs}${seasonTab === "victory" ? seasonVictoryHtml(season, {timing, projects, victories, seasonTasks, completedTasks, remainingProjects, openTasks, pacePerDay, daysNeeded, verdictState, paceNote, months, monthsMarked, drift}) : dashboard}`;
 
-  qs("[data-back-to-active]", target)?.addEventListener("click", () => { viewedSeason = null; renderSeason(); });
+  qs("[data-back-to-active]", target)?.addEventListener("click", () => { viewedSeason = null; seasonCalMonth = null; renderSeason(); });
+  qsa("[data-open-project]", target).forEach(button => button.addEventListener("click", event => {
+    event.preventDefault();
+    selectedProject = button.dataset.openProject;
+    currentProjectFilter = "all";
+    setView("projects");
+    renderProjects();
+    qs("[data-project-detail-panel]")?.scrollIntoView({behavior: "smooth", block: "center"});
+  }));
+  qsa("[data-cal-month]", target).forEach(button => button.addEventListener("click", () => {
+    const [year, month] = button.dataset.calMonth.split("-").map(Number);
+    seasonCalMonth = new Date(year, month, 1, 12);
+    seasonTab = "dashboard";
+    renderSeason();
+  }));
   qsa("[data-goto-month]", target).forEach(button => button.addEventListener("click", () => {
-    scrollCalendarTo(button.dataset.gotoMonth);
+    const [year, month] = button.dataset.gotoMonth.split("-").map(Number);
+    seasonCalMonth = new Date(year, month, 1, 12);
+    refreshSeasonCalendar(season);
     qsa("[data-goto-month]", target).forEach(other => other.classList.toggle("is-current", other === button));
   }));
   qsa("[data-season-tab]", target).forEach(button => button.addEventListener("click", () => {
@@ -1202,21 +1382,62 @@ function seasonVictoryHtml(season, d) {
       const tasks = tasksForProject(project.id);
       const open = tasks.filter(task => !task.completed_at);
       const drifting = d.drift && d.drift.id === project.id;
-      return `<div class="lc-vic-row"><div class="lc-vic-name">${esc(project.title)}</div>`
-        + `<div class="lc-vic-meta">${tasks.length - open.length} of ${tasks.length} Tasks · ${esc(project.state.replaceAll("_", " "))}</div>`
-        + `<div class="lc-vic-next ${drifting ? "is-drift" : ""}">${drifting ? "drifting · no Task in nine days" : open.length ? "next: " + esc(open[0].title) : "every Task is crossed"}</div></div>`;
+      const progress = tasks.length ? Math.round((tasks.length - open.length) / tasks.length * 100) : 0;
+      return `<details class="lc-vic-row ${drifting ? "is-drifting" : ""}">`
+        + `<summary><div class="lc-vic-top"><div class="lc-vic-name">${esc(project.title)}</div><b>${tasks.length - open.length} / ${tasks.length}</b></div>`
+        + `<div class="lc-vic-meta">${esc(ambitionById(project.ambition_id)?.title || "No Ambition")}</div>`
+        + `<div class="lc-progress-track"><div class="lc-progress-fill" style="--progress:${progress}%"></div></div>`
+        + `<div class="lc-vic-next ${drifting ? "is-drift" : ""}">${drifting ? "Drifting — no Task crossed in nine days" : open.length ? "Next: " + esc(open[0].title) : "Every Task is crossed"}</div></summary>`
+        + `<ol class="lc-vic-tasks">${tasks.map(task => `<li class="${task.completed_at ? "is-done" : ""}"><span>${esc(task.title)}</span><small>${task.completed_at ? "In the Wake" : "open"}</small></li>`).join("")}</ol>`
+        + `<button type="button" class="lc-text-button" data-open-project="${project.id}">Open in Projects &rarr;</button>`
+        + `</details>`;
     }).join("")}</div>` : `<div class="lc-empty">Every required Project has reached Victory.</div>`}
   </section>`;
 
   const completed = `<section class="lc-panel lc-rail-olive">
     <div class="lc-panel-heading"><div><h2>Completed, with evidence</h2></div><span class="lc-count">${done.length} Victor${done.length === 1 ? "y" : "ies"}</span></div>
-    ${done.length ? `<div class="lc-vic-list">${done.map(project => `<div class="lc-vic-row is-won"><div class="lc-vic-name">${esc(project.title)}</div><div class="lc-vic-meta">${project.completed_at ? "Victory " + fmtDate(eventSydneyDate(project.completed_at)) : "Victory"}</div><div class="lc-vic-next is-evidence">${esc(project.evidence || "No evidence recorded.")}</div></div>`).join("")}</div>` : `<div class="lc-empty">No Project has reached Victory yet.</div>`}
+    ${done.length ? `<div class="lc-vic-list">${done.map(project => {
+      const tasks = tasksForProject(project.id);
+      return `<details class="lc-vic-row is-won">`
+        + `<summary><div class="lc-vic-top"><div class="lc-vic-name">${esc(project.title)}</div><b>${tasks.length} / ${tasks.length}</b></div>`
+        + `<div class="lc-vic-meta">${project.completed_at ? "Victory " + fmtDate(eventSydneyDate(project.completed_at)) : "Victory"}</div>`
+        + `<div class="lc-vic-next is-evidence">${esc(project.evidence || "No evidence recorded.")}</div></summary>`
+        + `<ol class="lc-vic-tasks">${tasks.map(task => `<li class="is-done"><span>${esc(task.title)}</span><small>${task.completed_at ? fmtDate(eventSydneyDate(task.completed_at)) : "crossed"}</small></li>`).join("")}</ol>`
+        + `<button type="button" class="lc-text-button" data-open-project="${project.id}">Open in Projects &rarr;</button>`
+        + `</details>`;
+    }).join("")}</div>` : `<div class="lc-empty">No Project has reached Victory yet.</div>`}
   </section>`;
 
+  // The arithmetic of whether this can land: the rate the Season still demands,
+  // set against the rate actually being held.
+  const measures = seasonMeasures(season) || {perWeek: 0, watches: 0, markedRate: 0};
+  const kept = seasonFocusStats(season);
+  const weeksLeft = Math.max(0.15, d.timing.remaining / 7);
+  const needPerWeek = d.openTasks / weeksLeft;
+  const heldPerWeek = d.timing.current ? d.completedTasks / d.timing.current : 0;
+  const canLand = heldPerWeek >= needPerWeek;
+  const longest = longestNeedleRun(needleDates(), parseDate(todayIso()));
+  const vicStat = (value, label, tone = "") => `<div class="${tone}"><b>${value}</b><span>${label}</span></div>`;
+
   const pace = `<section class="lc-panel lc-rail-brass">
-    <div class="lc-panel-heading"><div><h2>Pace, plainly</h2></div></div>
+    <div class="lc-panel-heading"><div><h2>Pace, plainly</h2></div><span class="lc-count">${d.timing.remaining} days left</span></div>
     <p class="lc-pace">${d.paceNote}</p>
-    <p class="lc-label" style="margin-top:12px">Clearest next action</p>
+    <div class="lc-rate-pair">
+      <div class="lc-rate ${canLand ? "" : "is-short"}"><b>${needPerWeek.toFixed(1)}</b><span>Tasks a week still needed</span></div>
+      <div class="lc-rate is-held"><b>${heldPerWeek.toFixed(1)}</b><span>Tasks a week held so far</span></div>
+    </div>
+    <p class="lc-guidance ${canLand ? "" : "is-warning"}">${canLand
+      ? "The rate you are holding is enough to land this Season."
+      : "The rate you are holding will not land this Season. Either the pace rises or a Project moves to To Revisit."}</p>
+    <div class="lc-vic-stats">
+      ${vicStat(measures.perWeek.toFixed(1), "Crossings a week")}
+      ${vicStat(`${Math.round(measures.markedRate)}%`, "Marked-day rate")}
+      ${vicStat(measures.watches, "Watches held")}
+      ${vicStat(longest, "Longest run")}
+      ${vicStat(`${kept.mainComplete}<i>/${kept.mainTotal}</i>`, "Main weeks", "is-main")}
+      ${vicStat(`${kept.healthComplete}<i>/${kept.healthTotal}</i>`, "Vitality weeks", "is-health")}
+    </div>
+    <p class="lc-label">Clearest next action</p>
     <p class="lc-vic-action">${nextAction}</p>
   </section>`;
 
@@ -1236,14 +1457,42 @@ function seasonVictoryHtml(season, d) {
     <p class="lc-vic-ending">It seals on <b>${fmtDate(season.end_date)}</b> (hard end) or the moment every required Project reaches Victory — whichever comes first. Completed Projects are sealed with their evidence. Anything unfinished moves to <b>To Revisit</b>, the original attempt kept immutable. A snapshot is written to the Map.</p>
   </section>`;
 
-  return `<section class="lc-panel lc-rail-star lc-vic-head">
-      <p class="lc-kicker">Distance to Victory</p>
-      <h2 class="lc-vic-state">${reached ? "Destination reached." : d.verdictState}</h2>
-      <p class="lc-guidance">${d.remainingProjects.length} required Project${d.remainingProjects.length === 1 ? "" : "s"} · ${d.timing.remaining} days · no probability score, just the honest picture.</p>
+  // One track for the Season. Work done against time spent — the gap between the
+  // two markers is the honest picture the figures alone could not give.
+  const totalTasks = d.projects.reduce((sum, project) => sum + tasksForProject(project.id).length, 0);
+  const crossed = totalTasks - d.openTasks;
+  const workPct = totalTasks ? Math.round(crossed / totalTasks * 100) : 0;
+  const elapsed = d.timing.weeks ? Math.min(100, Math.round((d.timing.current - 1) / d.timing.weeks * 100)) : 0;
+  const ahead = workPct - elapsed;
+  const verdict = reached ? "Destination reached"
+    : ahead >= 5 ? `${ahead} points ahead of the clock`
+    : ahead <= -5 ? `${Math.abs(ahead)} points behind the clock`
+    : "level with the clock";
+
+  return `<section class="lc-panel lc-rail-star lc-vic-head ${reached ? "is-reached" : ""}">
+      <div class="lc-vic-head-main">
+        <p class="lc-kicker">Distance to Victory</p>
+        <h2 class="lc-vic-state">${reached ? "Destination reached." : d.verdictState}</h2>
+      </div>
+      <div class="lc-pace-track">
+        <div class="lc-pace-rule">
+          <i class="lc-pace-elapsed" style="width:${elapsed}%"></i>
+          <span class="lc-pace-mark is-work" style="left:${workPct}%" title="${crossed} of ${totalTasks} required Tasks crossed"></span>
+        </div>
+        <div class="lc-pace-read">
+          <span><b>${workPct}%</b> of the work</span>
+          <span class="${ahead >= 0 ? "is-ahead" : "is-behind"}">${verdict}</span>
+          <span><b>${elapsed}%</b> of the Season</span>
+        </div>
+        <div class="lc-pace-figs">
+          <span><b>${d.remainingProjects.length}</b> Projects left</span>
+          <span><b>${d.openTasks}</b> open Tasks</span>
+          <span><b>${d.timing.remaining}</b> days left</span>
+          <span><b>${d.victories}</b>/${d.projects.length} Victories</span>
+        </div>
+      </div>
     </section>`
-    + `<div class="lc-season-top">${remaining}<div class="lc-season-sidebar">${pace}${ending}</div></div>`
-    + `<div class="lc-victory-row">${completed}${wake}</div>`
-    + `<div class="lc-victory-row is-full">${bearingsPanel}</div>`;
+    + `<div class="lc-victory-grid">${remaining}${pace}${completed}${bearingsPanel}${wake}${ending}</div>`;
 }
 
 function calMonthKey(date) { return `${date.getFullYear()}-${date.getMonth()}`; }
@@ -1255,32 +1504,23 @@ function refreshSeasonCalendar(season) {
   bindSeasonCalendar(season);
 }
 
-function bindSeasonCalendar(season) {
-  // open on the current month of an active Season; on the last month of a closed one
-  const scroll = qs("[data-cal-scroll]");
-  if (!scroll) return;
+function seasonCalRef(season) {
+  const first = parseDate(season.start_date);
+  const last = parseDate(season.end_date);
   const today = parseDate(todayIso());
-  const wanted = season.end_date < todayIso() ? parseDate(season.end_date) : today;
-  // wait for layout, or offsetTop is still zero
-  requestAnimationFrame(() => scrollCalendarTo(`${wanted.getFullYear()}-${wanted.getMonth()}`));
+  const fallback = today >= first && today <= last ? today : last;
+  const ref = seasonCalMonth || fallback;
+  return new Date(ref.getFullYear(), ref.getMonth(), 1, 12);
 }
 
-/* Bring one month of the crossing to the top of the calendar and mark it. */
-function scrollCalendarTo(key) {
-  const scroll = qs("[data-cal-scroll]");
-  if (!scroll) return;
-  const target = qs(`[data-cal-month="${key}"]`, scroll) || scroll.lastElementChild;
-  if (!target) return;
-  // measured from rects, so it holds whatever the offsetParent happens to be.
-  // Instant, not smooth: smooth scrolling in this container does not settle, and a
-  // month you asked for should simply be there.
-  scroll.scrollTop += target.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
-  qsa("[data-cal-month]", scroll).forEach(month => month.classList.toggle("is-shown", month === target));
+function bindSeasonCalendar(season) {
+  qsa("[data-cal-step]").forEach(button => button.addEventListener("click", () => {
+    const ref = seasonCalRef(season);
+    seasonCalMonth = new Date(ref.getFullYear(), ref.getMonth() + Number(button.dataset.calStep), 1, 12);
+    refreshSeasonCalendar(season);
+  }));
 }
 
-/* The month grid. Each week carries a left rail whose two halves report that
-   week's commitments: upper = Main Focus, lower = Upkeep. A whole-row
-   tint reinforces it without colliding with the day marks. */
 function calendarGridHtml(reference, {compact = false, season = null} = {}) {
   const year = reference.getFullYear();
   const month = reference.getMonth();
@@ -1306,45 +1546,51 @@ function calendarGridHtml(reference, {compact = false, season = null} = {}) {
       const outside = season && (iso < season.start_date || iso > season.end_date);
       return `<span class="lc-cal-day ${needles.has(iso) ? "is-needle" : ""} ${health.has(iso) ? "has-health" : ""} ${iso === todayIso() ? "is-today" : ""} ${outside ? "is-outside" : ""}">${date.getDate()}</span>`;
     }).join("");
-    const label = [week.main ? "Main Focus" : null, week.health ? "Upkeep" : null].filter(Boolean).join(" and ");
-    // the week's verdict is drawn as rules under the row, not beside it
-    const ledger = `<span class="lc-wk-ledger" title="${label ? label + " completed this week" : "No weekly commitment completed"}" aria-hidden="true"></span>`;
-    grid += `<div class="lc-cal-week ${week.main ? "has-main" : ""} ${week.health ? "has-health" : ""}">${days}${anchor ? ledger : ""}</div>`;
+    // The verdict lives in its own column at the end of the week — a ledger column
+    // reads as a fact about that week, where a rule under it read as a divider.
+    const label = [week.main ? "Main Focus" : null, week.health ? "Vitality" : null].filter(Boolean).join(" and ");
+    const seal = anchor
+      ? `<span class="lc-wk-seal" title="${label ? label + " met this week" : "No weekly commitment met"}">`
+        + `<i class="${week.main ? "is-on is-main" : ""}"></i><i class="${week.health ? "is-on is-health" : ""}"></i></span>`
+      : `<span class="lc-wk-seal is-blank"></span>`;
+    grid += `<div class="lc-cal-week ${week.main ? "has-main" : ""} ${week.health ? "has-health" : ""}">${days}${seal}</div>`;
   }
 
   const names = compact ? ["M", "T", "W", "T", "F", "S", "S"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const weekdays = names.map(day => `<span class="lc-cal-weekday">${day}</span>`).join("");
-  return `<div class="lc-cal-grid ${compact ? "is-compact" : ""}"><div class="lc-cal-week lc-cal-weekdays">${weekdays}</div>${grid}</div>`;
+  return `<div class="lc-cal-grid ${compact ? "is-compact" : ""}"><div class="lc-cal-week lc-cal-weekdays">${weekdays}<span class="lc-cal-weekday">Week</span></div>${grid}</div>`;
 }
 
 function calendarHtml(season) {
-  const months = seasonMonths(season);
+  const ref = seasonCalRef(season);
   const needles = needleDates();
   const health = healthDates();
-  const span = `${fmtDate(season.start_date, {month: "long"})} – ${fmtDate(season.end_date, {month: "long", year: "numeric"})}`;
-  const body = months.map(({year, month, label}) => {
-    const ref = new Date(year, month, 1, 12);
-    const days = new Date(year, month + 1, 0).getDate();
-    let inSeason = 0, marked = 0;
-    for (let d = 1; d <= days; d += 1) {
-      const iso = dateIso(new Date(year, month, d, 12));
-      if (iso < season.start_date || iso > season.end_date || iso > todayIso()) continue;
-      inSeason += 1;
-      if (needles.has(iso) || health.has(iso)) marked += 1;
-    }
-    return `<div class="lc-cal-month" data-cal-month="${year}-${month}">`
-      + `<div class="lc-cal-month-head"><h3>${new Intl.DateTimeFormat("en-AU", {month: "long", year: "numeric"}).format(ref)}</h3>`
-      + `<span>${inSeason ? `${marked} of ${inSeason} days marked` : "not yet begun"}</span></div>`
-      + calendarGridHtml(ref, {season})
-      + `</div>`;
-  }).join("");
+  const days = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
+  let inSeason = 0, marked = 0;
+  for (let d = 1; d <= days; d += 1) {
+    const iso = dateIso(new Date(ref.getFullYear(), ref.getMonth(), d, 12));
+    if (iso < season.start_date || iso > season.end_date || iso > todayIso()) continue;
+    inSeason += 1;
+    if (needles.has(iso) || health.has(iso)) marked += 1;
+  }
+  const step = (delta) => {
+    const probe = new Date(ref.getFullYear(), ref.getMonth() + delta, 1, 12);
+    const first = new Date(parseDate(season.start_date).getFullYear(), parseDate(season.start_date).getMonth(), 1, 12);
+    const last = new Date(parseDate(season.end_date).getFullYear(), parseDate(season.end_date).getMonth(), 1, 12);
+    return probe >= first && probe <= last;
+  };
   return `<div class="lc-calendar-header">`
-    + `<div><p class="lc-kicker">Season calendar</p><h2>${esc(span)}</h2></div>`
-    + `<div class="lc-cal-legend"><span><span class="lc-lg-x">&times;</span> Project Task</span><span><span class="lc-lg-h"></span> upkeep</span>`
-    + `<span class="lc-lg-break"></span>`
-    + `<span><span class="lc-lg-m"></span> week Main Focus met</span><span><span class="lc-lg-hw"></span> Upkeep met</span></div>`
-    + `</div>`
-    + `<div class="lc-cal-scroll" data-cal-scroll>${body || `<div class="lc-empty">This Season covers no months yet.</div>`}</div>`;
+    + `<div><p class="lc-kicker">Season calendar</p><h2>${new Intl.DateTimeFormat("en-AU", {month: "long", year: "numeric"}).format(ref)}</h2></div>`
+    + `<div class="lc-cal-tools">`
+      + `<div class="lc-cal-legend">`
+      + `<span class="lc-lg-group">Days</span><span><span class="lc-lg-x">&times;</span> Project Task</span><span><span class="lc-lg-h"></span> Vitality</span>`
+      + `<span class="lc-lg-break"></span>`
+      + `<span class="lc-lg-group">Weeks</span><span><span class="lc-lg-m"></span> Main Focus</span><span><span class="lc-lg-hw"></span> Vitality</span></div>`
+      + `<div class="lc-cal-nav"><button type="button" data-cal-step="-1" ${step(-1) ? "" : "disabled"} aria-label="Previous month">&lsaquo;</button>`
+      + `<span class="lc-cal-count">${inSeason ? `${marked} of ${inSeason} marked` : "not yet begun"}</span>`
+      + `<button type="button" data-cal-step="1" ${step(1) ? "" : "disabled"} aria-label="Next month">&rsaquo;</button></div>`
+    + `</div></div>`
+    + calendarGridHtml(ref, {season});
 }
 
 function setMapView(view) {
@@ -1359,20 +1605,17 @@ function renderPassage() {
   if (!el) return;
   const seasons = [...state.seasons].sort((a, b) => (a.start_date || "").localeCompare(b.start_date || ""));
   const first = seasons.find(season => season.start_date);
-  const crossed = seasons.filter(season => season.status === "closed").length;
   const current = activeSeason();
   const next = seasons.find(season => season.start_date && current && season.start_date > (current.end_date || current.start_date));
+  const crossed = seasons.filter(season => season.status === "closed").length;
   const parts = [];
-  if (first) parts.push(`Since ${fmtDate(first.start_date, {month: "short", year: "numeric"})}`);
+  if (first) parts.push(`since ${fmtDate(first.start_date, {month: "short", year: "numeric"})}`);
   parts.push(`${crossed} Season${crossed === 1 ? "" : "s"} crossed`);
-  parts.push(next
-    ? `Season ${next.sequence} drafted for ${fmtDate(next.start_date, {month: "short", year: "numeric"})}`
-    : "no next Season drafted");
+  parts.push(next ? `Season ${next.sequence} drafted` : "no next Season drafted");
   el.textContent = parts.join(" · ");
 }
 
 function renderMap() {
-  qs("[data-purpose]").textContent = state.profile.purpose || "Write the Purpose that your Ambitions are meant to serve.";
   renderPassage();
   renderMapOverview();
   renderAmbitions();
@@ -1402,11 +1645,11 @@ function renderMapOverview() {
   const bearings = bearingLines(season?.operating_bearing);
   qs("[data-operating-bearing]").innerHTML = season
     ? (bearings.length
-      ? `<div class="lc-direction-grid">${bearings.map((bearing, index) => expandableDirection(index, bearing, false)).join("")}</div><p class="lc-guidance">Set when the Season begins. Bearings can be clarified during the crossing; the North Star, required Projects and hard end cannot.</p>`
+      ? `<div class="lc-direction-grid">${bearings.map((bearing, index) => expandableDirection(index, bearing, false)).join("")}</div>`
       : `<div class="lc-empty">No Operating Bearings set.</div>`)
     : `<div class="lc-empty">Begin a Season to set its Operating Bearings.</div>`;
   qs("[data-principles]").innerHTML = state.profile.principles?.length
-    ? `<div class="lc-direction-grid">${state.profile.principles.map((value, index) => expandableDirection(index, value, false)).join("")}</div><p class="lc-guidance">Enduring rules across every Season. The same set can be carried forward.</p>`
+    ? `<div class="lc-direction-grid">${state.profile.principles.map((value, index) => expandableDirection(index, value, false)).join("")}</div>`
     : `<div class="lc-empty">No durable Principles written yet.</div>`;
 }
 
@@ -1610,7 +1853,6 @@ function populateForms() {
   const dialogOpen = form => form?.closest("dialog")?.open;
   const profileForm = qs('[data-form="profile"]');
   if (profileForm && !dialogOpen(profileForm)) {
-    profileForm.elements.purpose.value = state.profile.purpose || "";
     fillPairEditor(qs("[data-pair-editor]", profileForm), state.profile.principles || []);
   }
   const bearingsForm = qs('[data-form="bearings"]');
@@ -1724,7 +1966,7 @@ function bindEvents() {
     qsa("[data-project-filter]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
     renderProjects();
   }));
-  qs("[data-project-season-filter]").addEventListener("change", event => { currentProjectSeason = event.target.value; renderProjects(); });
+  bindSeasonMenu();
   qs("[data-reset-demo]")?.addEventListener("click", async () => { localStorage.removeItem(demoStorageKey); await loadState(true); showToast("The public demonstration has been reset."); });
   qs('[data-form="health_focus"]')?.addEventListener("input", updateHealthPreview);
   qs('[data-form="season"] [name="start_date"]')?.addEventListener("change", updateSeasonEndDate);

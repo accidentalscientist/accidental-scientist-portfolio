@@ -190,11 +190,11 @@ html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradi
 .lc-voyage-weeks i.on { background: var(--bronze); }
 .lc-voyage-sub { margin: 0; align-self: start; font-family: var(--mono); font-size: .55rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 
-.lc-mini { display: grid; gap: 5px; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(246, 236, 217, .16); border-left: 3px solid var(--rail, rgba(246, 236, 217, .4)); background: rgba(9, 20, 28, .44); }
+.lc-mini { display: grid; gap: 3px; padding: 8px 12px; border: 1px solid rgba(246, 236, 217, .16); border-left: 2px solid var(--rail, rgba(246, 236, 217, .4)); border-radius: 0 9px 9px 0; background: rgba(9, 20, 28, .42); }
 .lc-mini--main { --rail: var(--terracotta); }
 .lc-mini--health { --rail: var(--olive); }
 .lc-mini-k { margin: 0; font-family: var(--mono); font-size: .54rem; letter-spacing: .14em; text-transform: uppercase; color: #d9c9a6; }
-.lc-mini-title { font-family: var(--serif); font-size: 1rem; line-height: 1.2; color: #fdf5e4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-mini-title { font-family: var(--serif); font-size: .95rem; line-height: 1.2; color: #fdf5e4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lc-mini-title.is-done { text-decoration: line-through; text-decoration-color: var(--rail); opacity: .68; }
 .lc-mini-prog { display: flex; align-items: center; gap: 9px; }
 .lc-mini-prog small { font-family: var(--mono); font-size: .58rem; color: #d9c9a6; white-space: nowrap; }
@@ -323,7 +323,7 @@ html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradi
 
 /* the chain drawn as a measuring tape */
 .lc-chain { margin-top: 6px; }
-.lc-tape { position: relative; display: grid; grid-template-columns: repeat(14, 1fr); align-items: start; padding: 4px 0 0; }
+.lc-tape { position: relative; display: grid; grid-template-columns: repeat(14, 1fr); align-items: start; padding: 4px 0 0; row-gap: 6px; }
 .lc-tape::before { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 1px; background: color-mix(in srgb, var(--line) 78%, transparent); }
 .lc-tape-day { position: relative; display: grid; grid-template-rows: 18px 12px auto; justify-items: center; }
 .lc-tape-mark { grid-row: 1; font-family: var(--sans); font-weight: 800; font-size: 1rem; line-height: 1; color: var(--terracotta); }
@@ -431,14 +431,14 @@ html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90de
 .lc-cal-nav button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper-strong); color: var(--navy); font-size: 1.05rem; line-height: 1; cursor: pointer; }
 .lc-cal-nav button:hover:not([disabled]) { border-color: var(--aegean); }
 .lc-cal-nav button[disabled] { opacity: .35; cursor: default; }
-.lc-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; font-family: var(--mono); font-size: .55rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.lc-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 11px; margin: 0; font-family: var(--mono); font-size: .55rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .lc-cal-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .lc-cal-legend .lc-lg-x { color: var(--terracotta); font-family: var(--serif); font-size: .9rem; line-height: 1; }
-.lc-cal-legend .lc-lg-m { width: 14px; height: 3px; border-radius: 2px; background: var(--aegean); }
-.lc-cal-legend .lc-lg-hw { width: 14px; height: 3px; border-radius: 2px; background: var(--olive); }
+.lc-cal-legend .lc-lg-m { width: 10px; height: 10px; border-radius: 3px; background: var(--aegean); }
+.lc-cal-legend .lc-lg-hw { width: 10px; height: 10px; border-radius: 3px; background: var(--olive); }
 .lc-cal-grid { display: grid; gap: 0; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--line) 30%, transparent); }
 /* weeks are ruled apart, the way a ledger is */
-.lc-cal-week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; padding: 3px 0 9px; }
+.lc-cal-week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 34px; gap: 3px; padding: 3px 0; }
 .lc-cal-week + .lc-cal-week { border-top: 1px solid color-mix(in srgb, var(--line) 62%, transparent); }
 .lc-cal-weekdays { padding-bottom: 3px; }
 .lc-cal-weekday { align-self: center; padding: 3px 2px; color: var(--muted); text-align: center; font-family: var(--mono); font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; }
@@ -452,27 +452,32 @@ html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90de
    olive (Upkeep) at the very bottom, aegean (Main Focus) just above it.
    Both are strong at the week's ends and fade through the middle, so they
    read as a measured span rather than a solid bar. */
-.lc-wk-ledger { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; pointer-events: auto; }
-.lc-wk-ledger::before, .lc-wk-ledger::after { content: ""; position: absolute; left: 1px; right: 1px; height: 2px; border-radius: 1px; opacity: 0; transition: opacity .2s ease; }
-.lc-wk-ledger::after { bottom: 0; background: linear-gradient(90deg, var(--olive), color-mix(in srgb, var(--olive) 28%, transparent) 50%, var(--olive)); }
-.lc-wk-ledger::before { bottom: 3px; background: linear-gradient(90deg, var(--aegean), color-mix(in srgb, var(--aegean) 28%, transparent) 50%, var(--aegean)); }
-.lc-cal-week.has-health .lc-wk-ledger::after { opacity: 1; }
-.lc-cal-week.has-main .lc-wk-ledger::before { opacity: 1; }
+/* The week's verdict is its own ledger column: two squares, filled when met.
+   A column reads as a fact about the week; a rule under it read as a divider. */
+.lc-wk-seal { display: flex; gap: 3px; justify-content: center; align-items: center; }
+.lc-wk-seal.is-blank { visibility: hidden; }
+.lc-wk-seal i { width: 11px; height: 11px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--line) 90%, transparent); background: transparent; }
+.lc-wk-seal i.is-on.is-main { border-color: var(--aegean); background: var(--aegean); }
+.lc-wk-seal i.is-on.is-health { border-color: var(--olive); background: var(--olive); }
+.lc-cal-grid.is-compact .lc-wk-seal { gap: 2px; }
+.lc-cal-grid.is-compact .lc-wk-seal i { width: 6px; height: 6px; border-radius: 2px; }
 /* compact variant for the Today month card */
-.lc-cal-grid.is-compact .lc-cal-week { padding: 2px 0 7px; }
+.lc-cal-grid.is-compact .lc-cal-week { grid-template-columns: repeat(7, minmax(0, 1fr)) 18px; padding: 2px 0; }
 .lc-cal-grid.is-compact .lc-cal-day { min-height: 30px; padding: 3px 4px; font-size: .58rem; }
 .lc-cal-grid.is-compact .lc-cal-day.is-needle::after { font-size: 1.6rem; }
-.lc-cal-grid.is-compact .lc-wk-ledger { height: 5px; }
-.lc-cal-grid.is-compact .lc-wk-ledger::before { bottom: 2px; }
 .lc-cal-grid.is-compact .lc-cal-day.has-health::before { top: 3px; right: 3px; width: 4px; height: 4px; }
 .lc-cal-grid.is-compact .lc-cal-weekday { font-size: .5rem; }
 
-/* ---- Season layout: big calendar + narrow sidebar, then rows ---- */
-.lc-season-top { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr); gap: 12px; align-items: stretch; margin-bottom: 12px; }
-.lc-season-sidebar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
-/* the calendar grows to meet the sidebar, up to a hard ceiling */
-.lc-season-calendar { display: flex; flex-direction: column; max-height: 860px; }
-.lc-season-calendar .lc-cal-grid { flex: 1; grid-auto-rows: minmax(52px, 1fr); }
+/* ---- Season layout: the calendar is the page, the measures sit beside it ----
+   Two panes of the same height, each scrolling its own overflow. Nothing is
+   stacked above or below the calendar. */
+.lc-season-top { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(320px, 1fr); gap: 12px; align-items: stretch; margin-bottom: 12px; height: clamp(486px, calc(100vh - 336px), 726px); }
+.lc-season-sidebar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-height: 0; overflow-y: auto; padding-right: 8px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--bronze) 45%, transparent) transparent; }
+.lc-season-sidebar::-webkit-scrollbar { width: 8px; }
+.lc-season-sidebar::-webkit-scrollbar-track { border-radius: 4px; background: color-mix(in srgb, var(--line) 26%, transparent); }
+.lc-season-sidebar::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--bronze) 45%, transparent); }
+.lc-season-calendar { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.lc-season-calendar .lc-cal-grid { flex: 1; grid-auto-rows: minmax(46px, 1fr); }
 .lc-season-calendar .lc-cal-day { min-height: 0; }
 .lc-side-focus { padding: 8px 10px; border-left: 3px solid var(--line); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--paper-soft) 40%, transparent); }
 .lc-side-focus.is-main { border-left-color: var(--terracotta); }
@@ -501,17 +506,36 @@ html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90de
 .lc-ledger-effort { padding-top: 10px; border-top: 1px solid var(--line); }
 .lc-ledger-effort .lc-label { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin: 0 0 7px; }
 .lc-ledger-effort .lc-label span { font-family: var(--mono); font-size: .55rem; letter-spacing: .1em; color: var(--muted); }
-@media (max-width: 900px) { .lc-season-top { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  .lc-season-top { grid-template-columns: 1fr; height: auto; }
+  .lc-season-sidebar { overflow-y: visible; padding-right: 0; }
+  .lc-season-calendar { height: auto; max-height: 720px; }
+}
 
 /* ---- Season tabs + Victory ---- */
-.lc-vic-head { margin-bottom: 12px; }
-.lc-vic-state { margin: 4px 0 4px; font-family: var(--serif); font-size: clamp(1.2rem, 2.2vw, 1.6rem); color: var(--navy); }
-.lc-vic-list { display: grid; gap: 8px; }
-.lc-vic-row { padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--terracotta); border-radius: 9px; background: var(--paper); }
+/* ---- Victory: the distance stated once, then what remains and what is won ---- */
+.lc-victory-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 900px) { .lc-victory-grid { grid-template-columns: 1fr; } }
+.lc-vic-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 32px; align-items: center; margin-bottom: 12px; }
+.lc-vic-head-main { min-width: 0; flex: 1 1 320px; }
+.lc-vic-state { margin: 4px 0 4px; font-family: var(--serif); font-size: clamp(1.35rem, 2.4vw, 1.9rem); line-height: 1.15; color: var(--navy); }
+.lc-vic-head .lc-guidance { margin: 0; }
+.lc-vic-head.is-reached .lc-vic-state { color: var(--olive-dark, var(--olive)); }
+.lc-vic-figs { display: flex; gap: 0; flex: none; }
+.lc-vic-figs div { padding: 2px 18px; border-left: 1px solid var(--line); text-align: center; }
+.lc-vic-figs div:first-child { border-left: 0; }
+.lc-vic-figs b { display: block; font-family: var(--serif); font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 600; line-height: 1; color: var(--navy); font-variant-numeric: tabular-nums; }
+.lc-vic-figs b i { font-style: normal; color: var(--muted); font-size: .62em; }
+.lc-vic-figs span { display: block; margin-top: 5px; font-family: var(--mono); font-size: .52rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lc-vic-list { display: grid; gap: 9px; }
+.lc-vic-row { display: grid; gap: 6px; padding: 11px 13px; border: 1px solid var(--line); border-left: 3px solid var(--terracotta); border-radius: 9px; background: var(--paper); }
+.lc-vic-row.is-drifting { border-left-color: var(--terracotta-dark); background: color-mix(in srgb, var(--terracotta) 5%, var(--paper)); }
 .lc-vic-row.is-won { border-left-color: var(--olive); background: color-mix(in srgb, var(--olive) 6%, var(--paper)); }
-.lc-vic-name { font-family: var(--serif); font-size: 1rem; color: var(--navy); }
+.lc-vic-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.lc-vic-top b { flex: none; font-family: var(--mono); font-size: .76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lc-vic-name { font-family: var(--serif); font-size: 1.02rem; color: var(--navy); }
 .lc-vic-meta { margin-top: 2px; font-family: var(--mono); font-size: .62rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-.lc-vic-next { margin-top: 5px; font-family: var(--mono); font-size: .68rem; color: var(--terracotta-dark); }
+.lc-vic-next { margin-top: 0; font-family: var(--mono); font-size: .66rem; letter-spacing: .04em; color: var(--terracotta-dark); }
 .lc-vic-next.is-drift { color: var(--terracotta); font-weight: 600; }
 .lc-vic-next.is-evidence { color: var(--olive); }
 .lc-vic-action { margin: 4px 0 0; font-size: .86rem; line-height: 1.5; color: var(--ink); }
@@ -683,9 +707,9 @@ html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, 
   gap: 24px;
   justify-content: space-between;
   align-items: stretch;
-  height: 248px;
+  height: clamp(198px, 23vh, 248px);
   margin-bottom: 16px;
-  padding: 18px clamp(20px, 3.5vw, 40px);
+  padding: 16px clamp(20px, 3.5vw, 40px);
   border: 1px solid color-mix(in srgb, var(--bronze) 34%, var(--line));
   border-radius: var(--radius);
   color: #f6ecd9;
@@ -700,34 +724,29 @@ html[data-theme="dusk"] .lc-band { background-image: linear-gradient(90deg, rgba
 html[data-theme="dusk"] .lc-band--map { background-image: linear-gradient(90deg, rgba(4, 16, 25, .82) 0%, rgba(4, 16, 25, .54) 46%, rgba(4, 16, 25, .2) 100%), url("/static/life_compass/assets/bireme_following_nightsky.png"); }
 /* Every hero reads the same: kicker, serif title, a row of selectors along the
    bottom of the left two thirds; the right third carries meta and actions. */
-.lc-band-body { position: relative; flex: 0 1 60%; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-bottom: 44px; text-shadow: 0 1px 12px rgba(6, 18, 26, .6); }
-.lc-band-side { position: relative; flex: 0 0 clamp(240px, 32%, 400px); display: flex; flex-direction: column; justify-content: center; gap: 9px; }
+.lc-band-body { position: relative; flex: 0 1 60%; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-bottom: 40px; text-shadow: 0 1px 12px rgba(6, 18, 26, .6); }
+.lc-band-side { position: relative; flex: 0 0 clamp(250px, 31%, 400px); display: flex; flex-direction: column; justify-content: center; gap: 7px; }
 .lc-band .lc-kicker { display: flex; gap: 8px; align-items: center; color: #e7c584; }
-.lc-band-title { margin: 6px 0 0; color: #fdf5e4; font-size: clamp(1.3rem, 2.35vw, 2rem); line-height: 1.14; letter-spacing: -.015em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lc-band-title { margin: 6px 0 0; color: #fdf5e4; font-weight: 700; font-size: clamp(1.45rem, 2.5vw, 2.15rem); line-height: 1.14; letter-spacing: -.02em; text-shadow: 0 2px 16px rgba(6, 18, 26, .5); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* pinned to the floor of the band, wherever the title happens to end */
 .lc-band-foot { position: absolute; left: 0; right: 0; bottom: 0; margin-top: 0; }
 .lc-band-meta { margin: 0; font-family: var(--mono); font-size: .62rem; line-height: 1.6; letter-spacing: .09em; text-transform: uppercase; color: #d9c9a6; text-align: left; }
 .lc-band-meta b { color: #f4d9a6; font-weight: 700; }
-.lc-band-flow { margin-top: 10px; opacity: .92; }
+.lc-band-flow { margin-top: 8px; opacity: .92; }
 .lc-band-sub { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin: 11px 0 0; color: #efe6cf; font-size: .82rem; font-weight: 600; }
 .lc-band-star { display: inline-flex; gap: 5px; align-items: center; padding: 3px 9px; border: 1px solid rgba(233, 197, 132, .55); border-radius: 999px; color: #f4d9a6; background: rgba(233, 197, 132, .12); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; font-size: .62rem; }
 .lc-band-star .bi { font-size: .8em; }
 button.lc-band-meta { padding: 0; border: 0; background: transparent; cursor: pointer; }
 button.lc-band-meta:hover { color: #fdf5e4; text-decoration: underline; text-underline-offset: 3px; }
-/* three lines of equal weight: the Thesis, the Purpose, the passage so far */
-.lc-band-line { display: grid; gap: 3px; width: 100%; padding: 9px 12px; border: 1px solid rgba(246, 236, 217, .16); border-left: 2px solid rgba(231, 197, 132, .55); border-radius: 0 9px 9px 0; background: rgba(9, 20, 28, .4); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
-.lc-band-line.is-static { cursor: default; border-left-color: rgba(246, 236, 217, .3); }
-.lc-band-line:not(.is-static):hover { border-left-color: #e7c584; background: rgba(9, 20, 28, .58); }
-.lc-band-line-k { font-family: var(--mono); font-size: .53rem; letter-spacing: .16em; text-transform: uppercase; color: #e7c584; }
-.lc-band-line-t { color: #efe6cf; font-size: .82rem; line-height: 1.38; }
-.lc-band-line.is-static .lc-band-line-t { font-family: var(--mono); font-size: .62rem; letter-spacing: .07em; text-transform: uppercase; color: #cdbf9e; }
-.lc-band .lc-primary-button { align-self: flex-start; flex: none; }
-.lc-band-select { position: relative; display: grid; gap: 4px; }
-.lc-band-select > span { font-family: var(--mono); font-size: .55rem; letter-spacing: .16em; text-transform: uppercase; color: #e7c584; }
-.lc-band-select::after { content: ""; position: absolute; right: 14px; bottom: 15px; width: 7px; height: 7px; border-right: 1.5px solid #e7c584; border-bottom: 1.5px solid #e7c584; transform: rotate(45deg); pointer-events: none; }
-.lc-band-select select { width: 100%; padding: 10px 34px 10px 13px; border: 1px solid rgba(231, 197, 132, .38); border-radius: 999px; color: #fdf5e4; background: rgba(9, 20, 28, .52); font-family: var(--sans); font-size: .8rem; font-weight: 600; appearance: none; cursor: pointer; transition: border-color .15s, background .15s; }
-.lc-band-select select:hover, .lc-band-select select:focus-visible { border-color: #e7c584; background: rgba(9, 20, 28, .68); }
-.lc-band-select select option { color: var(--ink); background: var(--paper-strong); }
+/* Lines on the artwork are type, not boxes: a gold mono kicker and one value. */
+.lc-band-line { display: grid; gap: 1px; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.lc-band-line.is-static { cursor: default; }
+.lc-band-line-k { margin: 0; font-family: var(--mono); font-size: .53rem; letter-spacing: .16em; text-transform: uppercase; color: #e7c584; }
+.lc-band-line-t { color: #f2e9d5; font-size: .84rem; line-height: 1.4; text-shadow: 0 1px 10px rgba(6, 18, 26, .75); }
+.lc-band-line:not(.is-static):hover .lc-band-line-t { color: #fff8ea; text-decoration: underline; text-underline-offset: 3px; }
+.lc-band-line.is-static .lc-band-line-t { font-size: .78rem; line-height: 1.35; color: #e6dcc4; }
+.lc-band-line-t b { color: #f4d9a6; font-weight: 700; }
+
 /* the selector row, rendered on the artwork */
 .lc-band .lc-filter-row { flex-wrap: wrap; gap: 6px; margin-bottom: 0; }
 .lc-band .lc-filter-row button { padding: 7px 14px; border: 1px solid rgba(246, 236, 217, .3); border-radius: 999px; color: #e6dcc4; background: rgba(9, 20, 28, .34); font-size: .78rem; font-weight: 650; }
@@ -883,10 +902,11 @@ html[data-theme="dusk"] .lc-panel, html[data-theme="dusk"] .lc-route-card, html[
 .lc-wake-glyph.is-brass { color: var(--bronze); }
 .lc-wake-glyph.is-navy { color: var(--navy-soft); }
 
-/* ---- Season: three measures across the top ---- */
-.lc-season-measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 12px; align-items: stretch; }
-.lc-season-measures > .lc-panel { display: flex; flex-direction: column; }
-.lc-season-measures .lc-guidance { margin-top: auto; padding-top: 10px; }
+/* ---- Season: the measures, compacted for the rail ---- */
+.lc-season-sidebar > .lc-panel { padding: 12px 14px; }
+.lc-season-sidebar .lc-panel-heading { margin-bottom: 8px; }
+.lc-season-sidebar .lc-panel-heading h2 { font-size: 1rem; }
+.lc-season-sidebar .lc-guidance { margin-bottom: 0; font-size: .72rem; }
 /* this Season read against the last: navy over grey, one pair per measure */
 .lc-cmp-row { padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .lc-cmp-row:last-of-type { border-bottom: 0; }
@@ -971,25 +991,10 @@ html[data-theme="dusk"] .lc-panel, html[data-theme="dusk"] .lc-route-card, html[
 @media (max-width: 900px) { .lc-detail-grid { grid-template-columns: 1fr; } }
 
 /* ---- The Season calendar: the whole crossing, month by month, scrolling ---- */
-.lc-cal-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding-right: 10px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--bronze) 55%, transparent) transparent; }
-.lc-cal-scroll::-webkit-scrollbar { width: 8px; }
-.lc-cal-scroll::-webkit-scrollbar-track { border-radius: 4px; background: color-mix(in srgb, var(--line) 26%, transparent); }
-.lc-cal-scroll::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--bronze) 55%, transparent); }
-.lc-cal-scroll::-webkit-scrollbar-thumb:hover { background: var(--bronze); }
-/* every month can be brought to the top, and its name rides with it */
-.lc-cal-scroll > :last-child { padding-bottom: 60vh; }
-.lc-cal-month-head { position: sticky; z-index: 2; top: 0; background: linear-gradient(var(--paper-strong) 78%, transparent); }
-.lc-cal-month.is-shown .lc-cal-month-head h3 { color: var(--terracotta-dark); }
-.lc-cal-month.is-shown .lc-cal-month-head::after { content: "▸ shown"; font-family: var(--mono); font-size: .5rem; letter-spacing: .12em; text-transform: uppercase; color: var(--bronze); }
-.lc-cal-month + .lc-cal-month { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
-.lc-cal-month-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 8px; padding: 4px 0 6px; }
-.lc-cal-month-head h3 { margin: 0; font-family: var(--serif); font-size: 1.15rem; font-weight: 600; color: var(--navy); }
-.lc-cal-month-head span { font-family: var(--mono); font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .lc-cal-day.is-outside { opacity: .34; }
 .lc-lg-break { flex-basis: 100%; height: 0; }
 .lc-calendar-header .lc-kicker { margin: 0 0 2px; }
 .lc-calendar-header h2 { margin: 0; }
-.lc-season-calendar .lc-cal-grid { flex: none; grid-auto-rows: auto; }
 
 /* ---- Hero: log the day where you read it ---- */
 .lc-mini-log { margin-left: auto; padding: 5px 12px; border: 1px solid rgba(246, 236, 217, .34); border-radius: 999px; color: #f1e6cf; background: rgba(9, 20, 28, .42); font-family: var(--mono); font-size: .53rem; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
@@ -1004,3 +1009,147 @@ html[data-theme="dusk"] .lc-panel, html[data-theme="dusk"] .lc-route-card, html[
 .lc-season-project-head b { font-family: var(--mono); font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lc-season-project-state { font-family: var(--mono); font-size: .53rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .lc-season-project-state.is-victory { color: var(--terracotta-dark); }
+
+/* ---- Rail density: four measures beside a full-height calendar ---- */
+.lc-season-sidebar .lc-side-focus { padding: 6px 9px; }
+.lc-season-sidebar .lc-side-focus strong { font-size: .88rem; }
+.lc-season-sidebar .lc-score-grid div { padding: 7px 3px; }
+.lc-season-sidebar .lc-score-grid strong { font-size: 1.1rem; }
+.lc-season-sidebar .lc-ledger { gap: 8px; }
+.lc-season-sidebar .lc-ledger-effort { padding-top: 8px; }
+.lc-season-sidebar .lc-effort-key { margin-top: 6px; font-size: .66rem; }
+.lc-season-sidebar .lc-cmp-row { padding: 6px 0; }
+.lc-season-sidebar .lc-cmp-head { margin-bottom: 4px; font-size: .8rem; }
+.lc-season-sidebar .lc-month-rows { gap: 4px; }
+.lc-season-sidebar .lc-month-row { padding: 2px 5px; }
+.lc-season-sidebar .lc-month-track { height: 7px; }
+.lc-season-sidebar .lc-season-project-list { gap: 9px; }
+.lc-season-sidebar .lc-season-project-head strong { font-size: .92rem; }
+/* the calendar owns the height of the row; the scroller takes the remainder */
+.lc-season-calendar .lc-calendar-header { flex: none; }
+
+/* ---- One language for Main Focus and Upkeep completion ----
+   aegean is the Main Focus, olive is Upkeep, everywhere the two are counted:
+   the week rules under the calendar, its legend, and the Season figures. */
+.lc-ledger .lc-score-grid div.is-main b, .lc-ledger .lc-score-grid div.is-main strong { color: var(--aegean-dark, var(--aegean)); }
+.lc-ledger .lc-score-grid div.is-health strong { color: var(--olive); }
+.lc-ledger .lc-score-grid div.is-main small::before,
+.lc-ledger .lc-score-grid div.is-health small::before {
+  content: ""; display: inline-block; width: 12px; height: 3px; margin-right: 6px;
+  border-radius: 2px; vertical-align: middle;
+}
+.lc-ledger .lc-score-grid div.is-main small::before { background: var(--aegean); }
+.lc-ledger .lc-score-grid div.is-health small::before { background: var(--olive); }
+
+/* ---- The calendar header: legend and month stepper on one line ---- */
+.lc-cal-tools { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.lc-cal-count { min-width: 108px; font-family: var(--mono); font-size: .55rem; letter-spacing: .1em; text-transform: uppercase; text-align: center; color: var(--muted); }
+.lc-cal-nav { display: flex; gap: 4px; align-items: center; }
+
+/* ---- The Project record: thesis, finish line, evidence, Task detail ---- */
+.lc-detail-field { margin-bottom: 10px; }
+.lc-detail-field .lc-label { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; }
+.lc-detail-field .lc-label span { font-family: var(--sans); font-size: .7rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.lc-detail-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--paper); font: inherit; font-size: .85rem; line-height: 1.5; resize: vertical; }
+.lc-detail-field textarea:focus-visible { border-color: var(--aegean); outline: none; }
+.lc-detail-actions-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 12px 0; }
+.lc-detail-actions-row .lc-label { margin: 0; }
+details.lc-detail-task { display: block; padding: 0; }
+details.lc-detail-task summary { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); cursor: pointer; list-style: none; }
+details.lc-detail-task summary::-webkit-details-marker { display: none; }
+details.lc-detail-task[open] summary { border-bottom-color: transparent; }
+details.lc-detail-task summary:hover .lc-detail-task-title { color: var(--aegean); }
+.lc-detail-task-body { display: grid; gap: 7px; justify-items: start; padding: 4px 0 12px 28px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.lc-detail-task-body .lc-label { margin: 0; }
+.lc-detail-task-body textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--paper); font: inherit; font-size: .82rem; line-height: 1.5; resize: vertical; }
+
+/* Victory rows open to show the Tasks behind the count */
+details.lc-vic-row summary { cursor: pointer; list-style: none; display: grid; gap: 6px; }
+details.lc-vic-row summary::-webkit-details-marker { display: none; }
+details.lc-vic-row summary:hover .lc-vic-name { color: var(--terracotta-dark); }
+.lc-vic-tasks { display: grid; gap: 4px; margin: 10px 0 6px; padding: 10px 0 0; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); list-style: none; }
+.lc-vic-tasks li { display: flex; justify-content: space-between; gap: 12px; font-size: .82rem; color: var(--ink); }
+.lc-vic-tasks li.is-done { color: var(--muted); }
+.lc-vic-tasks li.is-done span::before { content: "× "; color: var(--terracotta); font-weight: 800; }
+.lc-vic-tasks small { flex: none; font-family: var(--mono); font-size: .55rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+
+.lc-lg-group { min-width: 42px; font-weight: 600; color: var(--navy); letter-spacing: .14em; }
+
+/* ---- The chain: one unbroken tape, with the week read above it ---- */
+.lc-tape-verdict { grid-row: 1; display: flex; gap: 4px; justify-content: center; align-items: center; }
+.lc-tape-verdict i { width: 10px; height: 10px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--line) 90%, transparent); }
+.lc-tape-verdict i.is-on.is-main { border-color: var(--aegean); background: var(--aegean); }
+.lc-tape-verdict i.is-on.is-health { border-color: var(--olive); background: var(--olive); }
+.lc-tape-day { grid-row: 2; }
+/* a hairline in the gap between Sunday and Monday — the only break in the line */
+.lc-tape-day.starts-week::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 1px; background: color-mix(in srgb, var(--line) 85%, transparent); }
+.lc-tape-day.starts-week { position: relative; }
+
+/* ---- Plot a Project, at the head of the column where Ideas appear ---- */
+.lc-plot-card { display: flex; gap: 9px; align-items: center; width: 100%; padding: 13px 14px; border: 1px dashed color-mix(in srgb, var(--bronze) 55%, transparent); border-radius: 10px; color: var(--bronze); background: color-mix(in srgb, var(--bronze) 6%, transparent); font-family: var(--serif); font-size: .96rem; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.lc-plot-card span { font-family: var(--mono); font-size: 1.05rem; line-height: 1; }
+.lc-plot-card:hover { border-style: solid; color: var(--navy); background: color-mix(in srgb, var(--bronze) 14%, transparent); }
+
+/* ---- Victory: one pace track instead of four unjudged figures ---- */
+.lc-pace-track { flex: 1 1 380px; min-width: 300px; display: grid; gap: 7px; }
+.lc-pace-rule { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 45%, transparent); }
+.lc-pace-elapsed { display: block; height: 100%; border-radius: 4px; background: color-mix(in srgb, var(--navy-soft) 42%, transparent); }
+.lc-pace-mark { position: absolute; top: 50%; width: 3px; height: 20px; margin-left: -1.5px; border-radius: 2px; transform: translateY(-50%); background: var(--terracotta); }
+.lc-pace-read { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: .58rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lc-pace-read b { color: var(--navy); font-size: .82rem; }
+.lc-pace-read .is-ahead { color: var(--olive); font-weight: 600; }
+.lc-pace-read .is-behind { color: var(--terracotta-dark); font-weight: 600; }
+.lc-pace-figs { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); font-family: var(--mono); font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.lc-pace-figs b { color: var(--navy); font-family: var(--serif); font-size: 1.02rem; }
+.lc-guidance.is-warning { color: var(--terracotta-dark); }
+
+/* ---- The band's own controls: gold type and a drawn menu, never a plate ---- */
+.lc-band-action { align-self: flex-start; padding: 7px 16px; border: 1px solid rgba(231, 197, 132, .6); border-radius: 999px; color: #f4d9a6; background: rgba(9, 20, 28, .3); font-family: var(--mono); font-size: .6rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.lc-band-action:hover { color: #14212b; border-color: #e7c584; background: #e7c584; }
+.lc-season-menu { position: relative; display: grid; gap: 2px; }
+.lc-season-menu-button { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; width: 100%; padding: 2px 0 5px; border: 0; border-bottom: 1px solid rgba(231, 197, 132, .45); background: transparent; color: #fdf5e4; font-family: var(--serif); font-size: 1.05rem; font-weight: 600; text-align: left; cursor: pointer; text-shadow: 0 1px 10px rgba(6, 18, 26, .7); transition: border-color .15s; }
+.lc-season-menu-button::after { content: ""; flex: none; width: 7px; height: 7px; margin-bottom: 4px; border-right: 1.5px solid #e7c584; border-bottom: 1.5px solid #e7c584; transform: rotate(45deg); transition: transform .15s; }
+.lc-season-menu-button[aria-expanded="true"]::after { transform: rotate(-135deg); margin-bottom: 0; }
+.lc-season-menu-button:hover { border-bottom-color: #e7c584; }
+.lc-season-menu-list { position: fixed; z-index: 90; display: grid; max-width: 380px; padding: 5px; border: 1px solid color-mix(in srgb, var(--bronze) 45%, var(--line)); border-radius: 10px; background: var(--paper-strong); box-shadow: var(--shadow); }
+.lc-season-menu-list button { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+.lc-season-menu-list button:hover { background: color-mix(in srgb, var(--bronze) 12%, transparent); }
+.lc-season-menu-list button[aria-selected="true"] { color: var(--navy); background: color-mix(in srgb, var(--bronze) 18%, transparent); font-weight: 650; }
+.lc-season-menu-list small { flex: none; font-family: var(--mono); font-size: .53rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+
+/* the Wake bars are a reference, not the page: give them the same half-width
+   as everything else and a tighter rhythm */
+.lc-victory-grid .lc-months .lc-month-row { padding: 1px 4px; }
+.lc-victory-grid .lc-months .lc-progress-track { height: 6px; }
+.lc-victory-grid .lc-month-label { min-width: 34px; }
+
+/* ---- The week has no destination until both commitments are set ---- */
+.lc-week-prompt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 26px; align-items: center; margin-bottom: 12px; padding: 15px 18px; border: 1px solid color-mix(in srgb, var(--bronze) 42%, var(--line)); border-left: 4px solid var(--bronze); border-radius: var(--radius); background: linear-gradient(90deg, color-mix(in srgb, var(--bronze) 12%, var(--paper-strong)), var(--paper-strong)); box-shadow: var(--shadow-sm); }
+.lc-week-prompt-main { min-width: 0; flex: 1 1 340px; }
+.lc-week-prompt-main h2 { margin: 4px 0 3px; font-size: clamp(1.05rem, 1.9vw, 1.35rem); }
+.lc-week-prompt-main .lc-guidance { margin: 0; }
+.lc-week-prompt-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+
+/* ---- Pace: the rate still demanded against the rate being held ---- */
+.lc-rate-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 8px; }
+.lc-rate { padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 0 9px 9px 0; background: var(--paper); }
+.lc-rate b { display: block; font-family: var(--serif); font-size: 1.6rem; font-weight: 600; line-height: 1; color: var(--navy); font-variant-numeric: tabular-nums; }
+.lc-rate span { display: block; margin-top: 5px; font-family: var(--mono); font-size: .53rem; letter-spacing: .11em; text-transform: uppercase; color: var(--muted); }
+.lc-rate.is-held { border-left-color: var(--olive); }
+.lc-rate.is-short { border-left-color: var(--terracotta); }
+.lc-rate.is-short b { color: var(--terracotta-dark); }
+
+/* the Season's measures, six across the foot of the pace panel */
+.lc-vic-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.lc-vic-stats div { padding: 9px 6px; border-right: 1px solid color-mix(in srgb, var(--line) 65%, transparent); text-align: center; }
+.lc-vic-stats div:nth-child(3n) { border-right: 0; }
+.lc-vic-stats div:nth-child(n+4) { border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.lc-vic-stats b { display: block; font-family: var(--serif); font-size: 1.25rem; font-weight: 600; line-height: 1; color: var(--navy); font-variant-numeric: tabular-nums; }
+.lc-vic-stats b i { font-style: normal; font-size: .66em; color: var(--muted); }
+.lc-vic-stats span { display: block; margin-top: 5px; font-family: var(--mono); font-size: .5rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.lc-vic-stats .is-main b { color: var(--aegean); }
+.lc-vic-stats .is-health b { color: var(--olive); }
+.lc-vic-stats .is-main span::before, .lc-vic-stats .is-health span::before { content: ""; display: inline-block; width: 9px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
+.lc-vic-stats .is-main span::before { background: var(--aegean); }
+.lc-vic-stats .is-health span::before { background: var(--olive); }
+.lc-vic-row .lc-vic-meta { margin-top: 0; margin-bottom: 5px; }

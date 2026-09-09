@@ -830,7 +830,10 @@ def _apply_v2_action(user, action, data):
         project = Project.objects.create(
             user=user, ambition=ambition, season=season, title=title,
             thesis=_as_str(data.get("thesis")), finish_line=_as_str(data.get("finish_line")),
-            evidence=_as_str(data.get("evidence")), state=data.get("state", "idea"),
+            evidence=_as_str(data.get("evidence")),
+            # A plotted Project is always an Idea. On Course and To Revisit are
+            # earned by a later, deliberate move, not chosen at creation.
+            state="idea",
         )
         task_titles = [
             _as_str(item).strip()
@@ -870,6 +873,27 @@ def _apply_v2_action(user, action, data):
                     title=project.title, project=project,
                     metadata={"week_start": _iso(focus.week_start)},
                 )
+        return
+
+    if action == "save_project_details":
+        project = _owned(Project, user, data.get("project_id"))
+        if not project:
+            raise ValueError("That Project could not be found.")
+        project.thesis = _as_str(data.get("thesis"))
+        project.finish_line = _as_str(data.get("finish_line"))
+        project.evidence = _as_str(data.get("evidence"))
+        project.save(update_fields=["thesis", "finish_line", "evidence", "updated_at"])
+        return
+
+    if action == "save_task_details":
+        task = ProjectTask.objects.filter(id=data.get("task_id"), project__user=user).first()
+        if not task:
+            raise ValueError("That Task could not be found.")
+        title = _as_str(data.get("title")).strip()
+        if title:
+            task.title = title[:240]
+        task.description = _as_str(data.get("description"))
+        task.save(update_fields=["title", "description", "updated_at"])
         return
 
     if action == "create_task":
@@ -920,11 +944,11 @@ def _apply_v2_action(user, action, data):
 
     if action == "set_health_focus":
         if WeeklyHealthFocus.objects.filter(user=user, week_start=_week_start()).exists():
-            raise ValueError("This week's Upkeep is locked.")
+            raise ValueError("This week's Vitality is locked.")
         title = _as_str(data.get("title")).strip()
         metric = data.get("metric_type")
         if not title or metric not in dict(WeeklyHealthFocus.METRIC_CHOICES):
-            raise ValueError("Give the Upkeep a title and measurement pattern.")
+            raise ValueError("Give the Vitality a title and measurement pattern.")
         season = _owned(Season, user, data.get("season_id")) if data.get("season_id") else None
         WeeklyHealthFocus.objects.create(
             user=user, week_start=_week_start(), season=season, title=title, metric_type=metric,
@@ -957,16 +981,16 @@ def _apply_v2_action(user, action, data):
     if action == "log_health":
         focus = WeeklyHealthFocus.objects.filter(user=user, week_start=_week_start()).first()
         if not focus:
-            raise ValueError("Create this week's Upkeep first.")
+            raise ValueError("Create this week's Vitality first.")
         today = timezone.localdate()
         entry_date = date_cls.fromisoformat(data.get("date") or _iso(today))
-        # Upkeep is evidence of a day lived, so it may only be recorded on that
+        # Vitality is evidence of a day lived, so it may only be recorded on that
         # day. A same-day mistake can be corrected or cleared; once the day is
         # gone the record stands.
         if entry_date != today:
-            raise ValueError("Upkeep can only be logged on the day it happens.")
+            raise ValueError("Vitality can only be logged on the day it happens.")
         if not focus.week_start <= entry_date <= focus.week_start + timedelta(days=6):
-            raise ValueError("Upkeep evidence belongs to the week it was committed to.")
+            raise ValueError("Vitality evidence belongs to the week it was committed to.")
         value = _decimal(data.get("value"))
         if value:
             HealthEntry.objects.update_or_create(

@@ -224,7 +224,7 @@ Full per-release detail, including the entire pre-`2.6.0` history reconstructed 
 | `2.8.6` | Pending | Life Compass normalized storage; Stillpoint sessions and two production-only bugs fixed | Life Compass, Stillpoint | `v2.8.6` / `ff71776` | Tagged and pushed; local checks complete; production deployment pending, including the blob-to-table data migration against real data |
 | `2.8.7` | Pending | Field Notes rename, image lightbox, full editorial pass on all 13 articles | Portfolio | `v2.8.7` / `118f84c` | Tagged and pushed; local checks complete; production deployment pending |
 | `2.8.8` | Pending | Lightbox horizontal-scroll fix, coordinated project status badges, Field Notes doc brought current, Bluewater Ascendancy tightened | Portfolio | `main` / `2ef5da6`; not yet tagged | Local checks complete; pending tag and production deployment |
-| `2.9.0` | Pending | Life Compass v2: normalized schema and a rebuilt in-repo interface, replacing the JSON-blob tool and its external frontend build. Also carries the unreleased `2.8.5`–`2.8.11` work, production having last verified at `2.8.4` | Life Compass, Portfolio | `v2.9.0` | Local checks complete (317 tests, no migration drift); production deployment pending, including `0003_migrate_blob_data` against real data |
+| `2.9.0` | Pending | Life Compass v2: normalized schema and a rebuilt in-repo interface, replacing the JSON-blob tool and its external frontend build; product vocabulary reduced to one hierarchy, Auto appearance fixed, evidence and Task detail given write paths. Also carries the unreleased `2.8.5`–`2.8.11` work, production having last verified at `2.8.4` | Life Compass, Portfolio | `v2.9.0` | Local checks complete (317 tests, no migration drift); production deployment pending, including `0003_migrate_blob_data` against real data and a one-time `prune_orphan_media --delete` |
 
 Starting with the `2.8.x` releases, the Git reference is exact and optional release evidence may include before-and-after screenshots in `docs/images/releases/<version>/`. Git tags preserve the working implementation; screenshots preserve the visible iteration.
 
@@ -958,7 +958,7 @@ Portfolio Pulse has no active feature roadmap after the trajectory-aware Retenti
 | Public route | `/life-compass/` |
 | Application | `life_compass`; interface now lives in this repository |
 | Data operation | No routine content upload. `seed_life_compass` populates a private account |
-| Roadmap references | `LC-P01`, `LC-I01` |
+| Roadmap references | `life_compass/ROADMAP.md`; design record in `life_compass/V2_DESIGN.md` |
 
 ### Purpose
 

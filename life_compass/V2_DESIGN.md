@@ -20,13 +20,17 @@ LifeCompass is a personal navigation system that turns enduring Ambitions into f
 
 The Map keeps the whole direction visible. A Season selects one Ambition as its North Star and gives that attention a finite Season Outcome. Projects define the victories required. Today advances the next required Task. The Wake preserves the evidence that consistency compounds.
 
+The system exists to close one specific gap: **the distance between what a person says matters and what they did this week.** Long-term direction is easy to state and easy to leave unexamined; daily work is easy to do and easy to do in the wrong direction. Every screen answers one question in that chain — the Map asks *where am I going*, the Season asks *what must be true by the end*, Projects asks *what is required*, and Today asks *what is the next thing*. Nothing is asked twice, and nothing is recorded that no view reads.
+
+Two commitments are made each week and both lock once set: a **Main Focus**, one Project of the active Season, and **Vitality**, one measurable condition. Locking is the point — a commitment that can be revised mid-week is a preference, not a promise, and the record of a revised week teaches nothing.
+
 > One course at a time. One meaningful Task today. Never lose sight of the distance travelled.
 
 The system is deliberately not a general-purpose knowledge base, life dashboard, habit tracker or project-management suite. Its strength is the link between long-term direction and present action:
 
-`Purpose → Ambitions → chosen North Star → Season Outcome → Projects → Tasks → Wake`
+`Ambitions → chosen North Star → Season Outcome → Projects → Tasks → Wake`
 
-Health runs beside this hierarchy as a Season Condition. It supports the crossing without becoming a competing North Star.
+Vitality runs beside this hierarchy as a Season Condition. It supports the crossing without becoming a competing North Star.
 
 ## Product rules now encoded
 
@@ -37,9 +41,9 @@ Health runs beside this hierarchy as a Season Condition. It supports the crossin
 5. Exactly one Main Focus may exist for a user and week. It is one active-Season Project, not a second goal layered over that Project.
 6. Main Focus completion has no independent control. Completing the final required Task automatically creates Project Victory and completes that week's Main Focus.
 7. A completed Project Task creates a Needle Day automatically. There is no separate “mark the day” action.
-8. Health evidence appears on the calendar as secondary information but never creates a Project Needle Day.
-9. Weekly Health Focuses support totals, frequency, daily thresholds, scheduled-day thresholds and one-off achievements.
-10. Main Focus and Health Focus lock when set. There is no mid-week revision flow; the commitment is assessed and archived as made.
+8. Vitality evidence appears on the calendar as secondary information but never creates a Project Needle Day.
+9. Weekly Vitality commitments support totals, frequency, daily thresholds, scheduled-day thresholds and one-off achievements. They are logged only on the day they happen.
+10. Main Focus and Vitality lock when set. There is no mid-week revision flow; the commitment is assessed and archived as made.
 11. One drafted next Season is shown as the Horizon. Once plotted, another cannot replace it; once active, the North Star Ambition and hard dates are inescapable.
 12. A Focus Watch is always 50 minutes. Its states are Ready, Underway, Completed or Ended Early. No pause or resume action exists.
 13. Appearance defaults automatically according to calculated sunrise and sunset for Sydney. Day and Dusk remain explicit overrides.
@@ -52,7 +56,7 @@ The same interface has two data providers.
 ### Anonymous mode
 
 - The server constructs a generic, deterministic demonstration graph.
-- The graph contains a Purpose, four generic Ambitions, two past Seasons, one current Season, two drafted Seasons, Projects, Tasks, a Main Focus, health evidence and Wake events.
+- The graph contains four generic Ambitions, two past Seasons, one current Season, two drafted Seasons, Projects, Tasks, a Main Focus, Vitality evidence and Wake events.
 - It never reads any user-owned LifeCompass table.
 - Browser changes remain in a demo-specific local-storage key.
 - Anonymous POST requests to the v2 API return HTTP 401.
@@ -72,20 +76,20 @@ The v2 migration is additive. Legacy Strategy, Kanban, Daily Task, Calendar Mark
 
 New entities:
 
-- `CompassProfile`: Purpose, durable Principles and appearance preference.
+- `CompassProfile`: durable Principles and appearance preference. (`purpose` remains as a column but is no longer read or written.)
 - `Ambition`: an enduring direction that can own many Seasons and Projects.
 - `Season`: one bounded campaign with fixed start/end dates, one Ambition selected as North Star, one finite outcome, multiple newline-separated Operating Bearings and a closing record.
-- `Project`: a finite outcome with thesis, finish line, evidence and one of Ideas, On Course, Victories or To Revisit.
+- `Project`: a finite outcome with thesis, Landfall, evidence and one of Ideas, On Course, Victories or To Revisit. Every Project is plotted as an Idea; the other states are earned.
 - `ProjectTask`: a required executable action. There is no subtask layer.
 - `TaskDependency`: optional dependency between required Tasks.
 - `WeeklyMainFocus`: one Project and one finish line per week.
-- `WeeklyHealthFocus`: a configurable measurable weekly condition.
-- `HealthEntry`: one numeric/evidentiary health record per date.
+- `WeeklyHealthFocus`: a configurable measurable weekly condition, called **Vitality** in the interface.
+- `HealthEntry`: one numeric/evidentiary Vitality record per date.
 - `DailyPlan` and `DailyPlanTask`: one locked daily selection of one to three required Tasks.
 - `FocusWatch`: immutable start, optional end, fixed 50-minute duration and no pause fields.
-- `WakeEvent`: append-only evidence for Task completion, Project Victory, health logging, completed Health Focus, completed Focus Watch and closed Season.
+- `WakeEvent`: append-only evidence for Task completion, Project Victory, Vitality logging, completed Vitality, completed Focus Watch and closed Season.
 
-Only one active Season is allowed per user. Only one Main Focus and one Health Focus are allowed per user/week.
+Only one active Season is allowed per user. Only one Main Focus and one Vitality commitment are allowed per user/week.
 
 ## Interface implemented
 
@@ -93,7 +97,7 @@ Only one active Season is allowed per user. Only one Main Focus and one Health F
 
 - Current North Star Ambition.
 - One Main Focus Project with required-Task progress and automatic completion at Project Victory.
-- One separately styled Health Focus with progress and daily evidence entry.
+- One separately styled Vitality commitment with progress and same-day evidence entry.
 - One to three Tasks chosen at the beginning of the day and then locked. While the weekly Main Focus is unresolved, at least one must come from that Project.
 - Task completion requires a deliberate hold gesture and is available only from Today.
 - A fourteen-day chain in two rows of seven.
@@ -113,9 +117,9 @@ Only one active Season is allowed per user. Only one Main Focus and one Health F
 
 - North Star Ambition, Season Outcome, Operating Bearings, dates and time remaining.
 - Compact numbered week route with elapsed/current/future distinction.
-- Main Focus and Health Focus shown side by side without implying equal strategic priority.
+- Main Focus and Vitality shown side by side without implying equal strategic priority.
 - Current month calendar with Project crossings and secondary health markers.
-- Completed weekly Main Focus and Health Focus commitments appear as terracotta and olive lines across their calendar week.
+- Completed weekly Main Focus and Vitality commitments appear as two squares in the calendar's WEEK column.
 - Required Project progress and one Drift Warning.
 - High-value statistics only: Victories, required Tasks, Needle Days and days remaining.
 
@@ -550,6 +554,260 @@ Cache-buster `?v=20260903h`. All 30 tests pass.
   `×13.9`, a prior of zero reads `new`, and both-zero reads `—` rather than `+0%`.
 - **Required outcomes** rows were a cramped mono line. Title and `1 / 4` now share a row,
   the bar sits under them, and the state reads beneath in mono — terracotta for a Victory.
+
+## Season as two panes — 2026-09-09 (seventeenth)
+
+Cache-buster `?v=20260909b`. All 317 tests pass.
+
+**Correcting a drift.** The rule for this view was stated twice — *"the calendar should be
+higher, but leave some space on the right and then have the view have some of the stats"* and
+*"have calendar the same size but only have stats graphs to its right never below, otherwise
+it gets confused"*. The fourteenth pass put three measure panels in a row **above** the
+calendar, taken from the Claude Design second-pass screenshots. That reference has **no hero
+band** on Season, so its stat row sits at the very top and the calendar follows immediately;
+keeping our band and adding the row underneath made the calendar the third thing on the page
+and cut it to 60% width. The two layouts do not compose.
+
+**Now.** `.lc-season-top` is a two-pane workspace of fixed height
+(`clamp(620px, calc(100vh - 148px), 1040px)`), both panes stretched to it and each scrolling
+its own overflow:
+
+- **Left, ~68%:** the Season calendar, full height, all months.
+- **Right rail:** *This Season*, *Against the last Season*, *Months of consistency*,
+  *Required outcomes* — compacted for the narrower column, scrolling as one column.
+
+Nothing sits above the calendar or below it. `.lc-season-measures` is deleted.
+
+**Also fixed:** `.lc-season-calendar .lc-cal-day { min-height: 0 }` and
+`grid-auto-rows: minmax(52px, 1fr)` were left over from when the calendar stretched to meet a
+short sidebar. With the grid no longer flexing, they collapsed day cells to ~26px and the
+needle × overflowed them. Both removed; cells measure 54px again. A duplicate
+`.lc-season-calendar .lc-cal-grid` rule was also removed.
+
+## Victory, week marks, and wide-screen proportion — 2026-09-09 (eighteenth)
+
+Cache-buster `?v=20260909f`. All 317 tests pass. Release deferred.
+
+**Victory was broken by the seventeenth pass.** It reused `.lc-season-top`, which had just
+been given a fixed height for the two-pane Season layout, so *What remains* was stretched to
+802px and read as a mostly-empty box. It now has its own `.lc-victory-top` / `.lc-victory-side`,
+sized to content.
+
+**Victory, rebuilt while fixing it**
+- The head states the distance once and carries the figures beside it: **Projects left**,
+  **open Tasks**, **days left**, **Victories** — four serif numerals with hairline dividers.
+- Each remaining Project reads as a standing rather than three stacked lines: title with
+  `1 / 4` on the same line, a progress bar, then the next Task beneath. A drifting Project
+  tints its whole row rather than only colouring its caption.
+
+**One language for Main Focus and Upkeep completion**
+- The week rules under the calendar were two 2px hairlines fading to 28% at the middle —
+  at 90% browser zoom they fell below a device pixel and read as a smudge. Now **3px each,
+  fading only to 62%**, rounded, with the week row given the room to carry them.
+- The same colour pair is now stated wherever completion is counted: aegean for Main Focus,
+  olive for Upkeep — the calendar rules, the legend swatches (widened to 18px), and the
+  **Main weeks** / **Upkeep weeks** figures in the Season ledger, which now carry a matching
+  dash before their label and the colour on the numeral.
+
+**Proportion at wide viewports and zoomed-out**
+- `.lc-band` was a fixed 248px. At 1680 CSS px — a 1512 display at 90% zoom — that is a
+  6.6:1 letterbox with the title stranded in empty space. Now
+  `clamp(248px, 30vh, 316px)`, so the proportion holds as the window grows and all four
+  bands stay identical (measured 285px each at 1680×950).
+
+**The calendar's opening position**
+- It marked the current month but landed at `scrollTop: 0`. The scroller has no measured
+  height until the pane's flex layout resolves, and a `scrollTop` set before then clamps to
+  zero — two `requestAnimationFrame`s were not enough. It now positions on the next
+  macrotask and retries once if it was still too early. `scrollCalendarTo` also prefers
+  `offsetTop` (exact, needs no paint, and `.lc-cal-scroll` is the offsetParent) over rects.
+  Verified: opens at 510px with September exactly at the top; month buttons still land exactly.
+
+## Space, symmetry and the Project record — 2026-09-09 (nineteenth)
+
+Cache-buster `?v=20260909j`. All 317 tests pass. Release still deferred.
+
+**The bands give space back.** `clamp(198px, 23vh, 248px)` — 219px at 1680×950, down from 285 —
+with the title at `clamp(1.2rem, 2vw, 1.72rem)` clamped to two lines.
+
+**Every right third now speaks the same way.** Today had dark mini cards, Map had three
+tagline plates, Projects had a bare button and a select, and Season had loose mono text on the
+artwork. All four are now the same plate: hairline border, bronze left rule, mono kicker, one
+value. Season's text became two plates (**Time remaining**, **Distance to Victory**); the
+Projects season selector became a plate with the chevron drawn on it.
+
+**The Season calendar is one month again**, with `‹ ›` stepping bounded to the Season's own
+months and the marked count between them. The multi-month scroller, its sticky heads and
+`scrollCalendarTo` are gone. The grid flexes to fill the pane, so a month always fits exactly
+(66px cells at 614px). *Months of consistency* and the Victory *Wake* bars both step it.
+
+**A new mark for Main Focus and Upkeep completion.** The stacked rules were the third attempt
+and the third rejection. The reason they kept failing: a line spanning the full week reads as a
+**table divider**, not a verdict — weight and colour could not fix a shape problem. It is now a
+**stamp**: small labelled chips (`MAIN`, `UPKEEP`) in aegean and olive, tucked at the end of
+the week they belong to. The legend swatches match the chip shape.
+
+**Victory, tightened.** *"No probability score — the honest picture"* removed; it earned
+nothing. `.lc-victory-top` rebalanced 1.6fr → 1.15fr so *What remains* stops sprawling. Each
+remaining Project is now a `<details>` — it opens to list its Tasks, crossed and open, with
+**Open in Projects →** carrying you to the full record. Operating Bearings is 233px, not the
+full-height block it had become.
+
+**Product logic that existed in one place and nowhere else**
+- **A plotted Project is always an Idea.** The state selector is gone from the plot dialog;
+  On Course and To Revisit are earned by a later, deliberate move. Enforced server-side too.
+- **Evidence is back.** `evidence` and `finish_line` were on the model and serialized but had
+  no write path and no display. New `save_project_details` action, and the detail panel now
+  carries Thesis, Finish line and Evidence as editable fields — the Project's whole record in
+  the one place it is read.
+- **Tasks can say what completes them.** `ProjectTask.description` was accepted by
+  `create_task` and never shown. Each Task in the detail panel is a `<details>` holding
+  *"What this Task is, and what completes it"*, saved through a new `save_task_details` action.
+
+## Vocabulary, Purpose, and the honest picture — 2026-09-09 (twentieth)
+
+Cache-buster `?v=20260909l`. All 317 tests pass. Release still deferred.
+
+**Upkeep is now Vitality.** Upkeep named a chore; the weekly health commitment serves the
+**Vitality** Ambition, so it takes that name. Same word, same thing, and the collision is the
+logic rather than a clash.
+
+**Purpose is removed.** It was the only node in the hierarchy with no behaviour — nothing read
+it, nothing was constrained by it, and Principles already carry the enduring rules. The chain
+is now `Ambitions → North Star → Season Outcome → Projects → Tasks → Wake`. The Map band drops
+to two plates and the profile dialog is simply **Principles**. `CompassProfile.purpose` stays
+as a column so no text is destroyed; it is no longer read or written.
+
+**Landfall replaces Finish line, and Evidence is staged.** The two fields asked the same
+question — *"what makes it finished"* and *"what will show it was done"* — and the demo data
+proved it (*"Publish a complete illustrated guide"* / *"Public URL"*). They are the same content
+at two different times, so they are now separated by time: **Landfall** is set at plotting;
+**Evidence** appears only once the Project is out of Idea, when it can actually be answered.
+Neither old name was nautical; Landfall is.
+
+**Explainers cut, or made conditional**
+- Gone: the Bearings rule from the reading surface (it moved into the edit dialog, where it is
+  actionable), the Principles caption, and *"Past · present · drafted future"* — the cards'
+  own status kickers already say it.
+- Kept but conditional: *"A strong chain can still leave a required Project untouched."* It is
+  the most useful sentence in the app, so it now appears **only when it is true**, naming the
+  Projects that have nothing.
+- **Rule adopted: label or placeholder, never both saying the same thing.** The Task note had
+  its own sentence twice over; the label is gone and the placeholder carries it.
+
+**The hero controls**
+- The season selector is plain gold type on the artwork — serif at 1.12rem over a bronze
+  hairline with a drawn chevron. The nested plate-inside-a-pill is gone.
+- **Plot a Project moved out of the band** onto the board, as a dashed bronze card at the head
+  of the Ideas column. The action now sits where its result appears.
+- **Under way** became a small gold instrument: one bar per Season at its marked-day rate, the
+  current one lit and drafted ones hollow, read as *"2 crossed · since Feb 2026 · S4 drafted"*.
+
+**Victory**
+- The four unjudged figures became **one pace track**: a rule for the Season, a filled portion
+  for time elapsed, a terracotta marker for work crossed. The gap between them is the verdict —
+  *"5 points ahead of the clock"*. The raw figures survive as small type beneath, and the
+  separate Pace paragraph is no longer carrying that job alone.
+- Operating Bearings moved off its full-width block into a **50/50 row beside Completed**, and
+  Completed rows now open like What remains — Tasks, dates, and through to the record.
+
+**The met week is a ledger column** (roadmap option 2). An eighth `WEEK` column holds two
+squares, aegean and olive, hollow when unmet. The reasoning and the remaining options are in
+`ROADMAP.md` — a mark spanning the week reads as structure, a mark inside a day reads as a day
+fact, and a column is the first shape that says *this is a fact about the week*.
+
+**The chain is cut into weeks**, each carrying the same two squares, so weekly commitments can
+be read on the tape. The calendar legend is now two labelled groups, **Days** and **Weeks**,
+instead of one undifferentiated run.
+
+## Gold on the image — 2026-09-09 (twenty-first)
+
+Cache-buster `?v=20260909m`. All 317 tests pass. Release still deferred.
+
+**The chain is one unbroken tape again.** Splitting it into two rows broke the thing the chain
+is for — a continuous run. It is now a single 14-column grid: one row of days, with each week's
+two commitment squares riding in a row above, spanning exactly the seven days they cover
+(measured: two spans of 524px across a 1048px tape). The only break is a **hairline in the gap
+between Sunday and Monday**, drawn from the first day of the second week.
+
+**Nothing on the artwork is a box any more.** `.lc-band-line` had become a plate with a border,
+a fill and a left rule — four of them stacked on Map and Season read as panels dropped on a
+painting. They are now type only: a gold mono kicker and one line of value, with a text shadow
+to hold them against the image. Measured: zero border, transparent background, zero padding.
+
+**The season filter is a drawn menu, not a `<select>`.** The native control could not be made
+to behave — the closed state clipped its own label mid-word and the open list was the operating
+system's, complete with a blue highlight that belongs to no part of this app. It is now a gold
+serif button over a bronze hairline, opening a parchment list with each Season's state in mono
+at the right. `renderSeasonMenu()` / `bindSeasonMenu()`.
+
+**Plot a Project is in both places** — a bronze-outlined `.lc-band-action` in the hero, and the
+dashed card at the head of the Ideas column.
+
+**The Under way chart is gone.** Five thin gold bars said less than the sentence they replaced,
+and at hero scale they read as noise rather than an instrument. Back to one line of gold type:
+*since Feb 2026 · 2 Seasons crossed · Season 4 drafted*.
+
+## Victory in line — 2026-09-09 (twenty-second)
+
+Cache-buster `?v=20260909n`. All 317 tests pass. Release still deferred.
+
+**Victory is one grid of two equal columns.** It had been three different layouts stacked —
+a 1.15fr/1fr row, an even row, then a full-width Wake — so nothing lined up and the Wake bars
+dominated a page they only support. `.lc-victory-grid` is now `1fr 1fr` with six panels in
+three rows: *What remains* | *Pace, plainly* · *Completed* | *Operating Bearings* ·
+*The Wake behind you* | *When this Season ends*. Measured: every panel 811px, left column at
+x=16 and right at x=839. `When this Season ends` moved down to partner the Wake, which is what
+made three clean rows possible.
+
+**The hero statement carries weight.** `clamp(1.45rem, 2.5vw, 2.15rem)` at weight **700** with
+a deeper shadow — 34.4px at 1680 wide, up from 27.5px at 600.
+
+**The season menu escapes the band.** `.lc-band` sets `overflow: hidden` to clip its artwork to
+the rounded corner, which was also clipping the open list — only two of six options were
+reachable. The list is now `position: fixed`, placed from the button's rect on open and
+repositioned on scroll and resize. Verified: list bottom at 659px against a band bottom of
+357px, all six options visible.
+
+## Real weeks on the chain — 2026-09-09 (twenty-third)
+
+Cache-buster `?v=20260909o`. All 317 tests pass. Release still deferred.
+
+**The chain's divider now falls on a Monday.** It had been drawn at index 7 — seven days ago,
+an arbitrary day that only lands on a Sunday-to-Monday seam one week in seven. The tape is now
+grouped by real calendar weeks (`startOfWeek`), so the window's three uneven groups each span
+only their own days and the hairline sits at every true seam. Verified for the 14 days to
+9 Sep: dividers before **M31** and **M7**, both Mondays, with groups of 4, 7 and 3 days. Each
+week's two commitment squares span its own group rather than a fixed seven columns.
+
+**The week is prompted, not just left blank.** Both weekly commitments already reset on Monday
+— the API scopes `WeeklyMainFocus` and `WeeklyHealthFocus` to `_week_start()`, so they come back
+null and the hero cards fall to their placeholders. That was too quiet for the one decision the
+week depends on. `renderWeekPrompt()` now puts a bronze-railed callout above Today's grid
+whenever either is unset: *"A new week"* on a Monday, *"Week of 7 September"* after it, naming
+which commitments are missing and offering only the buttons that are still needed. It
+disappears the moment both are set.
+
+## Pace, with the arithmetic — 2026-09-09 (twenty-fourth)
+
+Cache-buster `?v=20260909q`. All 317 tests pass. Release still deferred.
+
+**Victory's right column was mostly air.** *Pace, plainly* held one paragraph and a next
+action against a 420px *What remains* — a 269px hole. It now carries the number the page was
+missing: **can this Season land?**
+
+- A **rate pair**: Tasks a week still needed (`openTasks / weeks remaining`) against Tasks a
+  week held so far (`completedTasks / weeks elapsed`). The needed figure turns terracotta when
+  the held rate cannot reach it, and a line says so plainly — *"the rate you are holding will
+  not land this Season. Either the pace rises or a Project moves to To Revisit."*
+- A **six-cell measure grid**: crossings a week, marked-day rate, Watches held, longest run,
+  and Main / Vitality weeks kept, the last two carrying their aegean and olive marks so the
+  page keeps using one language for the two commitments.
+
+Pace grew 151px → **380px** against What remains at 420px, so the row reads as a pair.
+
+**Each remaining Project names its Ambition**, in mono under the title — the context that says
+why a Project is required at all.
 
 ## Deliberately not done yet
 

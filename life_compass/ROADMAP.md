@@ -3,6 +3,38 @@
 Ideas accepted but not yet built. Ordered by the pass that proposed them.
 Implemented work is recorded in `V2_DESIGN.md`, not here.
 
+## Next up
+
+### Iconography — a drawn set, not Bootstrap Icons
+The interface currently borrows Bootstrap Icons for the primary nav (`bi-compass`,
+`bi-brightness-alt-high`, `bi-bullseye`, `bi-award`, `bi-map`) and a check glyph. They are
+generic UI icons in an interface that otherwise refuses generic UI — every other mark on the
+page is drawn from the product's own language: the needle cross, the week squares, the chain
+tape, the rotated-square kicker bullet.
+
+Wanted: one drawn set in the app's own hand — compass rose, ship, anchor, sextant, wheel, seal,
+flag, chain, log — replacing every Bootstrap glyph, at a single stroke weight, inline as SVG
+`<symbol>`s so they take `currentColor` and need no third-party stylesheet. Removing the
+jsDelivr link would also drop one external request from every page load.
+
+## Open: how to draw a met week
+
+Four attempts so far. The current one is **option 2** — a `WEEK` ledger column at the end of
+each row holding two squares, aegean for Main Focus and olive for Vitality, hollow when unmet.
+Rejected before it: two bars on the day cells' bottom edge (collided with the marks), a split
+rail down the left of the row, two stacked rules under the row (read as a table divider), and
+labelled chips at the row's end.
+
+What is actually hard: a mark that spans the week reads as **structure**, and a mark inside a
+day reads as a **day fact**. The column is the first shape that says "this is a fact about the
+week" — if it still fails, the remaining ideas are:
+
+3. A bar **above** the week rather than below, so it reads as a header rather than a divider.
+4. Two dots in the Sunday cell's corner.
+5. The week number in a left gutter, underlined in the two colours.
+6. Shown only on hover or when a week is selected — no permanent mark at all.
+7. Weeks as rows in a separate small ledger beside the calendar, not on it.
+
 ## Reverted — needs a different treatment
 
 ### 0. Record across every Season (Map)
