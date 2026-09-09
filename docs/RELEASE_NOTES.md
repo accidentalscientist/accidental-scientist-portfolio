@@ -81,9 +81,9 @@ Every entry is ordered problem, then solution, then reason — stated in a claus
 **Verification.** All 317 Django tests pass, 30 covering Life Compass. `makemigrations --check --dry-run` reports no drift. Migrations `0006` and `0007` are additive: eleven new models, two more, one unused field removed, no data transformation. No production verification yet.
 
 **Deploy notes.**
-- This release also carries the unreleased `2.8.5` through `2.8.11` work, and production last verified at `2.8.4`.
-- Migration `0003_migrate_blob_data` (shipped with the pending `2.8.6`) is a `RunPython` blob-to-table transformation with a **no-op reverse**, and will run against real data on this deploy. Take a database snapshot first and record its timestamp.
-- That migration populates the *legacy* normalized tables, not the v2 models. An existing private account will therefore open Life Compass v2 with an empty state, its history preserved in the older tables. `python manage.py seed_life_compass --user <name>` populates a private account with a full worked dataset.
+- The live site reports `v2.8.10`, so `2.8.5`–`2.8.10` are already deployed and this release carries `2.8.11` and `2.9.0` only. (The 1.7 ledger's verification column is stale and still shows those releases as pending; it is the site marker that is authoritative.)
+- The new migrations are `0006_lifecompass_v2` and `0007_…`, both additive — eleven new models, two more, one unused field removed, no data transformation. `0003_migrate_blob_data` is a `RunPython` with a no-op reverse, but it shipped before `2.8.10` and should already be applied; **confirm with `showmigrations life_compass` before migrating**. Take a database snapshot regardless and record its timestamp.
+- The v2 interface reads the new normalized tables. Any pre-v2 Life Compass data lives in the legacy tables and will not appear in v2; it is not destroyed. `python manage.py seed_life_compass --user <name>` populates a private account with a full worked dataset.
 - `2.8.11` adds a one-time `prune_orphan_media --delete` step after the first article import on the new code — see `docs/DEPLOYMENT.md` §3.1.
 
 ## 2.8.11: the article media store stops leaking a dead figure copy on every import (Unreleased)
