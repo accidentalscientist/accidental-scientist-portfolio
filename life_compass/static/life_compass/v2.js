@@ -11,6 +11,7 @@ let currentView = body.dataset.initialView || "today";
 let currentMapView = "overview";
 let currentProjectFilter = "all";
 let selectedProject = null;
+let editingProjectRecord = null; // a Project id while its record is open for editing
 let seasonCalMonth = null; // the month shown on the Season calendar, or null for the current one
 let viewedSeason = null; // a Season id when reading one that is not the active crossing
 let currentProjectSeason = "all";
@@ -159,6 +160,14 @@ function applyDemoAction(action, data) {
   const now = new Date().toISOString();
   if (action === "save_profile") state.profile = {...state.profile, ...data};
   if (action === "create_ambition") state.ambitions.push({id: crypto.randomUUID(), title: data.title, description: data.description || "", status: "active"});
+  if (action === "delete_ambition") {
+    const ambition = state.ambitions.find(item => item.id === data.ambition_id);
+    if (!ambition) throw new Error("That Ambition could not be found.");
+    if ((data.confirm_title || "").trim() !== ambition.title.trim()) throw new Error("Type the Ambition's name exactly to delete it.");
+    if (state.seasons.some(season => season.ambition_id === ambition.id)) throw new Error("This Ambition has steered a Season, so it stays in the record.");
+    if (state.projects.some(project => project.ambition_id === ambition.id)) throw new Error("This Ambition still carries Projects. It can only be deleted once it carries none.");
+    state.ambitions = state.ambitions.filter(item => item.id !== ambition.id);
+  }
   if (action === "create_season") {
     if (data.status === "active" && state.seasons.some(season => season.status === "active")) throw new Error("Close the current Season formally before beginning another one.");
     if (data.status === "draft" && state.seasons.some(season => season.status === "draft")) throw new Error("A Horizon is already plotted. One next Season is enough.");
@@ -792,6 +801,7 @@ function bindProjectCards(root = document) {
     button.dataset.bound = "1";
     button.addEventListener("click", () => {
       selectedProject = selectedProject === button.dataset.projectCard ? null : button.dataset.projectCard;
+      editingProjectRecord = null;
       renderProjects();
       if (selectedProject) qs("[data-project-detail-panel]")?.scrollIntoView({behavior: "smooth", block: "nearest"});
     });
@@ -916,21 +926,36 @@ function renderProjectDetail() {
   const field = (key, label, hint, value) =>
     `<div class="lc-detail-field"><p class="lc-label">${label}</p>`
     + `<textarea data-detail-field="${key}" rows="2" placeholder="${hint}">${esc(value || "")}</textarea></div>`;
+  // A written record reads as prose. The form only appears when it is asked for.
+  const prose = (label, value, hint) =>
+    `<div class="lc-record-field"><p class="lc-label">${label}</p>`
+    + (value
+      ? `<p class="lc-record-prose">${esc(value).replace(/\n/g, "<br>")}</p>`
+      : `<p class="lc-record-empty">${hint}</p>`)
+    + `</div>`;
   // Evidence is retrospective: it cannot be answered until the Project is sailing,
   // so asking for it beside Landfall at plotting only invites the same sentence twice.
   const underway = project.state !== "idea";
+  const editing = editingProjectRecord === project.id;
+  const record = editing
+    ? field("thesis", "Thesis", "Why is this worth doing?", project.thesis)
+      + field("finish_line", "Landfall", "What does arrival look like?", project.finish_line)
+      + (underway ? field("evidence", "Evidence", "What proves you arrived?", project.evidence) : "")
+      + `<div class="lc-detail-actions-row">`
+      + `<button type="button" class="lc-primary-button lc-private-control" data-save-details>Save the record</button>`
+      + `<button type="button" class="lc-text-button" data-cancel-record>Cancel</button></div>`
+    : prose("Thesis", project.thesis, "Why is this worth doing?")
+      + prose("Landfall", project.finish_line, "What does arrival look like?")
+      + (underway ? prose("Evidence", project.evidence, "What proves you arrived?") : "")
+      + `<div class="lc-detail-actions-row">`
+      + `<button type="button" class="lc-secondary-button lc-private-control" data-edit-record>Edit the record</button>`
+      + `<span class="lc-label">${done} of ${tasks.length} required Tasks complete</span></div>`;
 
   target.innerHTML = `<div class="lc-detail-grid">
-      <div class="lc-detail-main">
+      <div class="lc-detail-main ${editing ? "is-editing" : ""}">
         <p class="lc-kicker">${esc(project.state.replaceAll("_", " "))} &middot; ${esc(ambitionById(project.ambition_id)?.title || "No Ambition")}</p>
         <h2>${esc(project.title)}</h2>
-        ${field("thesis", "Thesis", "Why is this worth doing?", project.thesis)}
-        ${field("finish_line", "Landfall", "What does arrival look like?", project.finish_line)}
-        ${underway ? field("evidence", "Evidence", "What proves you arrived?", project.evidence) : ""}
-        <div class="lc-detail-actions-row">
-          <button type="button" class="lc-secondary-button lc-private-control" data-save-details>Save the record</button>
-          <span class="lc-label">${done} of ${tasks.length} required Tasks complete</span>
-        </div>
+        ${record}
         <div class="lc-project-detail-actions">
           ${project.state === "victory" ? `<span class="lc-completion-note">Victory is immutable. The Project remains in the record.</span>` : ""}
           ${["idea", "to_revisit"].includes(project.state) ? `<button type="button" class="lc-secondary-button lc-private-control" data-project-state="on_course">Put On Course</button>` : ""}
@@ -941,26 +966,66 @@ function renderProjectDetail() {
         <div class="lc-detail-tasks-head"><p class="lc-label">Required Tasks</p><span class="lc-count">${tasks.length} / ${MAX_PROJECT_TASKS}</span></div>
         ${tasks.length ? tasks.map(task => {
           const status = task.completed_at ? "In the Wake" : planned.includes(task.id) ? "In today's Work" : "Available to choose";
+          const written = Boolean(task.description);
           return `<details class="lc-detail-task ${task.completed_at ? "is-done" : ""}">`
             + `<summary><span class="lc-detail-task-mark">${task.completed_at ? "×" : ""}</span>`
             + `<span class="lc-detail-task-title">${esc(task.title)}</span>`
             + `<span class="lc-detail-task-status">${status}</span></summary>`
             + `<div class="lc-detail-task-body">`
-            + `<textarea data-task-note="${task.id}" rows="3" placeholder="What this Task is, and what must be true to cross it.">${esc(task.description || "")}</textarea>`
+            + (written
+              ? `<div class="lc-task-read"><p class="lc-record-prose">${esc(task.description).replace(/\n/g, "<br>")}</p>`
+                + `<button type="button" class="lc-text-button lc-private-control" data-edit-task>Edit</button></div>`
+              : "")
+            + `<div class="lc-task-edit" ${written ? "hidden" : ""}>`
+            + `<textarea data-task-note="${task.id}" rows="2" placeholder="What this Task is, and what must be true to cross it.">${esc(task.description || "")}</textarea>`
             + `<button type="button" class="lc-secondary-button lc-private-control" data-save-task="${task.id}">Save</button>`
-            + `</div></details>`;
+            + `</div></div></details>`;
         }).join("") : `<div class="lc-empty">No Tasks yet.</div>`}
         ${project.state !== "victory" && !atCap ? `<form class="lc-inline-add lc-private-control" data-add-task-form><input type="text" data-new-task placeholder="Add a required Task" maxlength="240" required><button type="submit" class="lc-secondary-button">Add</button></form>` : ""}
         ${atCap ? `<p class="lc-guidance">A Project holds at most ${MAX_PROJECT_TASKS} Tasks.</p>` : ""}
       </div>
     </div>`;
+
+  // Text areas grow with what is written instead of scrolling inside a small box.
+  const fitArea = area => {
+    if (!area.offsetParent) return;
+    area.style.height = "auto";
+    area.style.height = `${area.scrollHeight + 2}px`;
+  };
+  qsa("textarea", target).forEach(area => {
+    area.addEventListener("input", () => fitArea(area));
+    fitArea(area);
+  });
+  qsa("details.lc-detail-task", target).forEach(item => item.addEventListener("toggle", () => qsa("textarea", item).forEach(fitArea)));
+
+  qs("[data-edit-record]", target)?.addEventListener("click", () => {
+    editingProjectRecord = project.id;
+    renderProjectDetail();
+    qs("[data-detail-field]", target)?.focus();
+  });
+  qs("[data-cancel-record]", target)?.addEventListener("click", () => {
+    editingProjectRecord = null;
+    renderProjectDetail();
+  });
   qs("[data-save-details]", target)?.addEventListener("click", async () => {
     const read = key => qs(`[data-detail-field="${key}"]`, target)?.value.trim() || "";
+    const payload = {project_id: project.id, thesis: read("thesis"), finish_line: read("finish_line"), evidence: underway ? read("evidence") : (project.evidence || "")};
     try {
-      await act("save_project_details", {project_id: project.id, thesis: read("thesis"), finish_line: read("finish_line"), evidence: underway ? read("evidence") : (project.evidence || "")});
+      await act("save_project_details", payload);
+      editingProjectRecord = null;
+      renderProjectDetail();
       showToast("The Project record is saved.");
     } catch (error) { showToast(error.message, true); }
   });
+  qsa("[data-edit-task]", target).forEach(button => button.addEventListener("click", () => {
+    const body = button.closest(".lc-detail-task-body");
+    qs(".lc-task-read", body).hidden = true;
+    const editor = qs(".lc-task-edit", body);
+    editor.hidden = false;
+    const area = qs("textarea", editor);
+    fitArea(area);
+    area.focus();
+  }));
   qsa("[data-save-task]", target).forEach(button => button.addEventListener("click", async () => {
     const id = button.dataset.saveTask;
     try {
@@ -1698,6 +1763,22 @@ function openAmbitionDetail(id) {
     return `<li><strong>${esc(project.title)}</strong><small>${done}/${tasks.length} Tasks · ${where}${project.completed_at ? ` · Victory ${fmtDate(eventSydneyDate(project.completed_at))}` : ""}</small></li>`;
   }).join("")}</ul></div>` : "";
 
+  // Deleting is deliberately cumbersome: it sits behind a disclosure, it is refused
+  // while anything depends on the Ambition, and the exact name must be retyped.
+  const blockers = [
+    seasons.length ? `${seasons.length} Season${seasons.length === 1 ? "" : "s"}` : null,
+    projects.length ? `${projects.length} Project${projects.length === 1 ? "" : "s"}` : null,
+  ].filter(Boolean);
+  const dangerZone = `<details class="lc-danger-zone lc-private-control">
+      <summary>Delete this Ambition</summary>
+      ${blockers.length
+        ? `<p class="lc-guidance">It cannot be deleted while it carries ${blockers.join(" and ")}.${seasons.length ? " An Ambition that has steered a Season stays in the record." : ""}</p>`
+        : `<p class="lc-guidance">This removes the Ambition permanently. It carries no Seasons and no Projects, so nothing else is lost. There is no undo.</p>
+          <label class="lc-danger-confirm"><span>Type <b>${esc(ambition.title)}</b> to confirm</span>
+            <input type="text" data-delete-confirm autocomplete="off" spellcheck="false"></label>
+          <button type="button" class="lc-danger-button" data-delete-ambition disabled>Delete this Ambition permanently</button>`}
+    </details>`;
+
   qs("[data-ambition-detail]", dialog).innerHTML = `
     <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction${isNorthStar ? " · current North Star" : ""}</p><h2>${esc(ambition.title)}</h2></div><button type="button" data-close-ambition aria-label="Close">×</button></div>
     <p>${esc(ambition.description || "No description written yet.")}</p>
@@ -1713,9 +1794,23 @@ function openAmbitionDetail(id) {
     ${projectGroup("Ideas", byState("idea"), "is-idea")}
     ${projectGroup("To Revisit", byState("to_revisit"), "is-revisit")}
     ${projects.length ? "" : `<p class="lc-guidance">No Projects carry this Ambition yet.</p>`}
+    ${dangerZone}
   `;
   qs("[data-close-ambition]", dialog).addEventListener("click", () => dialog.close());
-  dialog.showModal();
+  const confirmInput = qs("[data-delete-confirm]", dialog);
+  const deleteButton = qs("[data-delete-ambition]", dialog);
+  confirmInput?.addEventListener("input", () => {
+    deleteButton.disabled = confirmInput.value.trim() !== ambition.title.trim();
+  });
+  deleteButton?.addEventListener("click", async () => {
+    if (confirmInput.value.trim() !== ambition.title.trim()) return;
+    try {
+      await act("delete_ambition", {ambition_id: ambition.id, confirm_title: confirmInput.value.trim()});
+      dialog.close();
+      showToast(`“${ambition.title}” was deleted.`);
+    } catch (error) { showToast(error.message, true); }
+  });
+  if (!dialog.open) dialog.showModal();
 }
 
 function renderSeasonArchive() {

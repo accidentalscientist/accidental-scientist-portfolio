@@ -1153,3 +1153,27 @@ details.lc-vic-row summary:hover .lc-vic-name { color: var(--terracotta-dark); }
 .lc-vic-stats .is-main span::before { background: var(--aegean); }
 .lc-vic-stats .is-health span::before { background: var(--olive); }
 .lc-vic-row .lc-vic-meta { margin-top: 0; margin-bottom: 5px; }
+
+/* ---- The Project record reads as prose; the form appears only when asked for ---- */
+.lc-record-field { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.lc-record-field:first-of-type { padding-top: 4px; }
+.lc-record-field .lc-label { margin: 0 0 5px; }
+.lc-record-prose { margin: 0; max-width: 68ch; color: var(--ink); font-size: .95rem; line-height: 1.62; overflow-wrap: anywhere; }
+.lc-record-empty { margin: 0; color: var(--muted); font-size: .9rem; font-style: italic; }
+.lc-detail-field textarea, .lc-detail-task-body textarea { overflow: hidden; resize: none; }
+.lc-detail-main.is-editing .lc-detail-field textarea { min-height: 64px; border-color: color-mix(in srgb, var(--bronze) 45%, var(--line)); background: var(--paper-strong); font-size: .92rem; line-height: 1.55; }
+.lc-task-read { display: grid; gap: 4px; justify-items: start; }
+.lc-task-edit { display: grid; gap: 7px; justify-items: start; width: 100%; }
+.lc-task-read[hidden], .lc-task-edit[hidden] { display: none; }
+.lc-detail-task-body .lc-record-prose { font-size: .86rem; }
+
+/* ---- Deleting an Ambition: behind a disclosure, refused while anything depends on it ---- */
+.lc-danger-zone { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.lc-danger-zone summary { width: fit-content; font-family: var(--mono); font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+.lc-danger-zone summary:hover, .lc-danger-zone[open] summary { color: var(--terracotta-dark); }
+.lc-danger-zone[open] summary { margin-bottom: 8px; }
+.lc-danger-zone .lc-guidance { margin: 0 0 10px; }
+.lc-danger-confirm { display: grid; gap: 5px; margin-bottom: 10px; color: var(--ink); font-size: .82rem; }
+.lc-danger-confirm input { width: 100%; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--terracotta) 45%, var(--line)); border-radius: 8px; color: var(--ink); background: var(--paper); font: inherit; }
+.lc-danger-button { padding: 9px 16px; border: 1px solid var(--terracotta-dark); border-radius: 999px; color: #fff7ef; background: var(--terracotta-dark); font-weight: 650; cursor: pointer; }
+.lc-danger-button[disabled] { border-color: var(--line); color: var(--muted); background: transparent; cursor: not-allowed; }

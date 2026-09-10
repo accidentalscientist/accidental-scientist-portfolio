@@ -794,6 +794,22 @@ def _apply_v2_action(user, action, data):
         Ambition.objects.create(user=user, title=title, description=_as_str(data.get("description")))
         return
 
+    if action == "delete_ambition":
+        ambition = _owned(Ambition, user, data.get("ambition_id"))
+        if not ambition:
+            raise ValueError("That Ambition could not be found.")
+        # Deliberately hard to do by accident: the exact name must be retyped.
+        if _as_str(data.get("confirm_title")).strip() != ambition.title.strip():
+            raise ValueError("Type the Ambition's name exactly to delete it.")
+        # Season.ambition is PROTECT and Project.ambition is SET_NULL, so a bare
+        # delete would either fail outright or silently orphan Projects.
+        if ambition.seasons.exists():
+            raise ValueError("This Ambition has steered a Season, so it stays in the record.")
+        if ambition.projects.exists():
+            raise ValueError("This Ambition still carries Projects. It can only be deleted once it carries none.")
+        ambition.delete()
+        return
+
     if action == "create_season":
         ambition = _owned(Ambition, user, data.get("ambition_id"))
         if not ambition:

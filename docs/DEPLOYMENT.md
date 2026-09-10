@@ -331,18 +331,16 @@ Inspect the generated `world_lens/data/world_lens.json` diff, cohort membership,
 
 Upload guided meditation audio through **Admin → Stillpoint → Guided meditations**. Files must be MP3. Confirm media backup coverage and play the uploaded item from the public page.
 
-## 3.8 Life Compass frontend handoff
+## 3.8 Life Compass interface
 
-The editable source lives in `personal_dashboard`, not this repository. When it changes:
+From `v2.9.0` the Life Compass interface lives entirely in this repository: `life_compass/templates/life_compass/app.html`, `life_compass/static/life_compass/v2.css` and `life_compass/static/life_compass/v2.js`. There is no separate build and no asset copy. When the interface changes:
 
-1. Run `npm run build` in `personal_dashboard`.
-2. Confirm Vite uses `base: "/static/life_compass/"`.
-3. Copy the new hashed assets into `life_compass/static/life_compass/assets/`.
-4. Update `index.html`, `strategy.html`, and `execution.html` to reference the new hashes.
-5. Verify every new reference exists before removing any stale asset.
-6. Run Django tests and browser-check public and authenticated modes.
+1. Bump the `?v=` cache-buster on both the stylesheet and script tags in `app.html`, so browsers do not keep serving the previous files.
+2. Run `node --check life_compass/static/life_compass/v2.js` and the Django tests.
+3. Browser-check both data providers: the anonymous public demo and a signed-in private account.
+4. Deploy normally; `collectstatic` publishes the new files.
 
-Do not delete hashed assets through an unresolved glob or from outside the verified Life Compass asset directory.
+The `personal_dashboard` repository and its compiled `index.html`, `strategy.html` and `execution.html` shells applied to v1 only. The legacy templates and sync API remain solely so pre-v2 data stays readable; do not build new work on them.
 
 # 4. Scheduler setup and verification
 

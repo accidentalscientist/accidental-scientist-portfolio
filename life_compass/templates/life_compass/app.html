@@ -13,8 +13,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-    <link rel="stylesheet" href="{% static 'life_compass/v2.css' %}?v=20260909q">
-    <script type="module" src="{% static 'life_compass/v2.js' %}?v=20260909q"></script>
+    <link rel="stylesheet" href="{% static 'life_compass/v2.css' %}?v=20260911a">
+    <script type="module" src="{% static 'life_compass/v2.js' %}?v=20260911a"></script>
   </head>
   <body
     data-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}"
@@ -235,7 +235,7 @@
       <form method="dialog" data-form="project">
         <div class="lc-dialog-heading"><div><h2>Plot a Project</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
         <p class="lc-dialog-explainer">An <strong>Ambition</strong> is an enduring direction. A <strong>Project</strong> is a finite piece of work that serves it, finished by completing its <strong>Tasks</strong>. Every Project is plotted as an <strong>Idea</strong>; put it On Course when you are ready to sail it.</p>
-        <label>Name<input name="title" required placeholder="NEM Curtailment Note"></label>
+        <label>Name<input name="title" required placeholder="Name this Project"></label>
         <label>Ambition it serves<select name="ambition_id" required><option value="" disabled selected>Choose an Ambition</option></select></label>
         <label>Thesis<textarea name="thesis" rows="2" placeholder="Why is this worth doing?"></textarea></label>
         <label>Landfall<input name="finish_line" placeholder="What does arrival look like?"></label>

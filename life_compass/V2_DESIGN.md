@@ -809,6 +809,36 @@ Pace grew 151px → **380px** against What remains at 420px, so the row reads as
 **Each remaining Project names its Ambition**, in mono under the title — the context that says
 why a Project is required at all.
 
+## First issues after the 2.9.0 deploy — 2026-09-11 (twenty-fifth)
+
+Cache-buster `?v=20260911a`. All 320 tests pass. Released as `2.9.1`.
+
+**Ambitions can be deleted, and it is deliberately hard.** There was no way to remove one, so a
+duplicate created by accident was permanent. New `delete_ambition` action. Three guards:
+
+- It sits behind a closed **Delete this Ambition** disclosure at the foot of the Ambition dialog.
+- The **exact name must be retyped** before the button enables — case-sensitive, checked again
+  on the server.
+- It is **refused while anything depends on the Ambition.** This matters more than it looks:
+  `Season.ambition` is `PROTECT`, but `Project.ambition` is `SET_NULL`, so a bare delete would
+  have silently orphaned every Project under it. An Ambition carrying Seasons or Projects says
+  exactly what it carries and offers no input at all.
+
+Three tests: the exact name is required; deletion is refused while Seasons or Projects depend
+on it (and the Project is left attached); another user's Ambition cannot be reached.
+
+**A Project's record reads as prose.** Once a Thesis and Landfall were written, the panel was a
+column of small scrolling text boxes — a form, not a record. The record now opens in **read
+mode**: each field as a paragraph under its label, an unwritten one showing its question in
+muted italic. **Edit the record** swaps in the fields; **Cancel** discards. Text areas grow with
+their content instead of scrolling (measured: 64px → 86px on added lines, `overflow: hidden`).
+Written Task descriptions follow the same pattern, each with its own **Edit**.
+
+**The plot dialog's placeholder** read *NEM Curtailment Note* — a real Project's name leaking in
+as example text. It now reads *Name this Project*.
+
+**Mobile** was reported clunky and is on `ROADMAP.md` for its own pass.
+
 ## Deliberately not done yet
 
 - No legacy data has been deleted or automatically converted.

@@ -109,6 +109,42 @@ class LifeCompassV2Tests(TestCase):
         data = self.client.get(self.url).json()['data']
         self.assertNotIn('User A direction', json.dumps(data))
 
+    def test_delete_ambition_requires_the_exact_name(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Duplicate direction')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        for attempt in ('', 'duplicate direction', 'Duplicate'):
+            response = self.post_action('delete_ambition', {'ambition_id': str(ambition.id), 'confirm_title': attempt})
+            self.assertNotEqual(response.status_code, 200)
+            self.assertTrue(Ambition.objects.filter(pk=ambition.pk).exists())
+        response = self.post_action('delete_ambition', {'ambition_id': str(ambition.id), 'confirm_title': 'Duplicate direction'})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Ambition.objects.filter(pk=ambition.pk).exists())
+
+    def test_delete_ambition_is_refused_while_anything_depends_on_it(self):
+        from datetime import date
+        from life_compass.models import Season
+        with_project = Ambition.objects.create(user=self.user_a, title='Has a project')
+        Project.objects.create(user=self.user_a, ambition=with_project, title='Attached')
+        with_season = Ambition.objects.create(user=self.user_a, title='Has a season')
+        Season.objects.create(
+            user=self.user_a, ambition=with_season, sequence=1, north_star='A finite crossing',
+            start_date=date(2026, 1, 5), end_date=date(2026, 3, 29), status='closed',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        for ambition in (with_project, with_season):
+            response = self.post_action('delete_ambition', {'ambition_id': str(ambition.id), 'confirm_title': ambition.title})
+            self.assertNotEqual(response.status_code, 200)
+            self.assertTrue(Ambition.objects.filter(pk=ambition.pk).exists())
+        # the Project was not silently orphaned by a partial delete
+        self.assertTrue(Project.objects.filter(title='Attached', ambition=with_project).exists())
+
+    def test_delete_ambition_cannot_reach_another_users_ambition(self):
+        theirs = Ambition.objects.create(user=self.user_b, title='Not yours')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('delete_ambition', {'ambition_id': str(theirs.id), 'confirm_title': 'Not yours'})
+        self.assertNotEqual(response.status_code, 200)
+        self.assertTrue(Ambition.objects.filter(pk=theirs.pk).exists())
+
     def test_project_task_completion_creates_needle_event(self):
         ambition = Ambition.objects.create(user=self.user_a, title='Craft')
         project = Project.objects.create(user=self.user_a, ambition=ambition, title='Publish guide', state='on_course')

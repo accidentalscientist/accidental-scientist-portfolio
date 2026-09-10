@@ -17,6 +17,14 @@ flag, chain, log — replacing every Bootstrap glyph, at a single stroke weight,
 `<symbol>`s so they take `currentColor` and need no third-party stylesheet. Removing the
 jsDelivr link would also drop one external request from every page load.
 
+### Mobile layout
+Reported clunky on a phone after the 2.9.0 deploy. The interface was designed and reviewed at
+desktop widths (1440–1680 CSS px); the hero bands, the two-pane Season workspace, the Victory
+grid and the Project detail panel collapse to single columns by media query but were never
+reviewed at that size. Needs a dedicated pass at 375–430px: band height and title size, the
+chain's fourteen columns, the calendar's eighth WEEK column, touch targets for hold-to-cross,
+and the fixed-position season menu.
+
 ## Open: how to draw a met week
 
 Four attempts so far. The current one is **option 2** — a `WEEK` ledger column at the end of
@@ -101,6 +109,7 @@ One weight for both is why dense panels like Required outcomes read busy.
 
 ## Known gaps
 
+- A Project cannot be moved to a different Ambition, so an Ambition that carries Projects can never be deleted, including an accidental duplicate that already had a Project plotted under it.
 - The Upkeep **target** is immutable once set — a mis-typed target ruins the week.
   Allow edits until the first entry lands.
 - Upkeep history is visible only for the current week.
