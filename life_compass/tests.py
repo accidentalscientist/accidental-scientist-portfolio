@@ -50,8 +50,8 @@ class LifeCompassPageTests(TestCase):
 
     def test_public_page_explains_demo_privacy_boundary(self):
         response = self.client.get(reverse('life_compass:home'))
-        self.assertContains(response, 'Generic demonstration data')
-        self.assertContains(response, 'never touch a private account')
+        self.assertContains(response, 'A sample voyage to explore freely')
+        self.assertContains(response, 'never reach a real account')
 
     def test_watch_copy_has_no_pause_or_resume_control(self):
         response = self.client.get(reverse('life_compass:home'))
