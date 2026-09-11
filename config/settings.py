@@ -49,6 +49,11 @@ DEBUG = config('DEBUG', default=False, cast=bool)
 
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', cast=lambda v: v.split(','))
 
+# The one public origin. Canonical links, Open Graph URLs, robots.txt and the
+# sitemap all use it, so a request arriving on another hostname (www, a raw IP)
+# never declares itself the canonical copy of a page.
+SITE_URL = config('SITE_URL', default='https://accidentalscientist.net').rstrip('/')
+
 
 # ── Production security (applied only when DEBUG is off) ──────────────
 # The zero-risk headers are always on in production. SSL redirect and HSTS

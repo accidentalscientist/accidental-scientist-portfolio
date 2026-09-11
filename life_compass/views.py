@@ -6,7 +6,8 @@ from decimal import Decimal, InvalidOperation
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_protect
@@ -50,11 +51,13 @@ def home(request):
 
 
 def strategy(request):
-    return render(request, "life_compass/app.html", {"initial_view": "map"})
+    # v1's Strategy page is v2's Map. One URL per page, so old links redirect.
+    return redirect(f"{reverse('life_compass:home')}#map", permanent=True)
 
 
 def execution(request):
-    return render(request, "life_compass/app.html", {"initial_view": "today"})
+    # v1's Execution page is v2's Today.
+    return redirect(reverse("life_compass:home"), permanent=True)
 
 
 def _as_str(value):

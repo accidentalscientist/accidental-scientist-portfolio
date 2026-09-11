@@ -14,6 +14,7 @@ Every entry is ordered problem, then solution, then reason — stated in a claus
 
 | Version | Theme | Date |
 |---|---|---|
+| 2.9.2 | One public address for every page: canonical links, sitemap and robots.txt stop echoing the request host; legacy LifeCompass routes redirect; utility pages leave the index | Unreleased |
 | 2.9.1 | Ambitions can be deleted, deliberately; a Project's record reads as prose instead of a stack of text boxes | Unreleased |
 | 2.9.0 | Life Compass v2: a rebuilt navigation system on a normalized schema, replacing the JSON-blob tool | 10 Sep 2026 |
 | 2.8.11 | The article media store stops accumulating a dead copy of every figure on each import; 820 existing orphans (284 MB, 92% of the store) marked for prune | 10 Sep 2026 |
@@ -60,6 +61,17 @@ Every entry is ordered problem, then solution, then reason — stated in a claus
 | 1.0.0 | Initial Django scaffold | 11 Apr 2025 |
 
 ---
+
+## 2.9.2: One public address for every page (Unreleased)
+
+- Search Console reported one page as *Duplicate, Google chose different canonical than user*. The live site answers on both `accidentalscientist.net` and `www.accidentalscientist.net` with a 200, and every page built its canonical link, `og:url`, `og:image` and the `robots.txt` Sitemap line from the incoming request's host. A page fetched on `www` therefore declared the `www` copy canonical and advertised a second sitemap, so Google saw two self-canonical versions of every page and chose between them. A new `SITE_URL` setting, defaulting to `https://accidentalscientist.net`, is now the single origin for all four, and both sitemaps write their `<loc>` values on it whichever hostname requested the sitemap. `og:url` also stops carrying query strings.
+- `/life-compass/` had no canonical link at all, while `/life-compass/strategy/` and `/life-compass/execution/` rendered the same page under different URLs. The page now declares `/life-compass/` canonical, and the two legacy routes permanently redirect: `strategy/` to `/life-compass/#map` and `execution/` to `/life-compass/`. Their route names are kept, so old links and the unused v1 templates still resolve.
+- One page was *Crawled – currently not indexed*. No page on the site carried `noindex`, so the LifeCompass login form and the contact form's message-sent confirmation were open to indexing. Both now carry `<meta name="robots" content="noindex">` through a new `meta_robots` block in `base.html`.
+- The three *Page with redirect* entries are old addresses that now 301 correctly: `/world-lens/`, `/gas/`, `/charge-trace/`, `/contact/`, and the `http://` and no-trailing-slash variants. There is nothing to fix; they age out of the report.
+- Carries the demo-notice rewording committed after the `v2.9.1` tag (`0c9defe`): *A sample voyage to explore freely. Changes stay in this browser and never reach a real account.*
+- `docs/DEPLOYMENT.md`: the §3 summary row for Life Compass no longer describes the v1 `personal_dashboard` build, and §2.1 documents `SITE_URL` and the nginx `www` redirect.
+- Five new tests: the canonical link and `og:url` ignore the request host; `robots.txt` points at the canonical sitemap; sitemap locations use the canonical host; login and message-sent are `noindex`; LifeCompass declares its canonical. The two tests that expected the legacy LifeCompass routes to return 200 now expect the redirects. No migration.
+- **Deploy notes:** no migration and no data change. Set `SITE_URL` in `.env` only if the public origin ever differs from the default. **Apply the `www` redirect in nginx (§2.1)**: the code makes every copy point at the right canonical, but only the redirect removes the duplicate host. After deploying, use *Validate fix* in Search Console on the *Duplicate* and *Crawled – currently not indexed* reasons, and resubmit the sitemap.
 
 ## 2.9.1: Ambitions can be deleted, and a Project's record reads as a record (Unreleased)
 

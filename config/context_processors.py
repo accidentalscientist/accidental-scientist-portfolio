@@ -18,4 +18,5 @@ def global_site_info(request):
         'github_url': "https://github.com/accidentalscientist",
         'debug_mode': settings.DEBUG,
         'site_version': SITE_VERSION,
+        'site_url': settings.SITE_URL,
     }

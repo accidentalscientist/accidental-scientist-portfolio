@@ -1,3 +1,6 @@
+from urllib.parse import urlsplit
+
+from django.conf import settings
 from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 from django.utils import timezone
@@ -5,7 +8,17 @@ from django.utils import timezone
 from .models import BlogPost
 
 
-class StaticViewSitemap(Sitemap):
+class CanonicalHostSitemap(Sitemap):
+    """Every <loc> is written on SITE_URL, whichever hostname fetched the sitemap."""
+
+    def get_domain(self, site=None):
+        return urlsplit(settings.SITE_URL).netloc
+
+    def get_protocol(self, protocol=None):
+        return urlsplit(settings.SITE_URL).scheme or "https"
+
+
+class StaticViewSitemap(CanonicalHostSitemap):
     priority = 0.6
     changefreq = "monthly"
 
@@ -29,7 +42,7 @@ class StaticViewSitemap(Sitemap):
         return reverse(item)
 
 
-class BlogSitemap(Sitemap):
+class BlogSitemap(CanonicalHostSitemap):
     priority = 0.8
     changefreq = "weekly"
 

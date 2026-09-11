@@ -30,8 +30,10 @@ from .models import (
 class LifeCompassPageTests(TestCase):
     def test_pages_ok(self):
         self.assertEqual(self.client.get(reverse('life_compass:home')).status_code, 200)
-        self.assertEqual(self.client.get(reverse('life_compass:strategy')).status_code, 200)
-        self.assertEqual(self.client.get(reverse('life_compass:execution')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('life_compass:strategy')).status_code, 301)
+        self.assertEqual(self.client.get(reverse('life_compass:strategy'))['Location'], '/life-compass/#map')
+        self.assertEqual(self.client.get(reverse('life_compass:execution')).status_code, 301)
+        self.assertEqual(self.client.get(reverse('life_compass:execution'))['Location'], '/life-compass/')
 
     def test_anonymous_page_has_no_data_authenticated_true(self):
         response = self.client.get(reverse('life_compass:home'))

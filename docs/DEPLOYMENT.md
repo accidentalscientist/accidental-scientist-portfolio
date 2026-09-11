@@ -142,6 +142,23 @@ Nginx must forward:
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
+Set `SITE_URL` in `.env` only if the public origin ever changes; it defaults to `https://accidentalscientist.net`. Canonical links, `og:url`, `robots.txt` and the sitemap all use it.
+
+Serve one hostname. Redirect `www` to the apex in its own server block, and remove `www.accidentalscientist.net` from the main block's `server_name`:
+
+```nginx
+server {
+    listen 80;
+    listen 443 ssl;
+    server_name www.accidentalscientist.net;
+    ssl_certificate     /etc/letsencrypt/live/accidentalscientist.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/accidentalscientist.net/privkey.pem;
+    return 301 https://accidentalscientist.net$request_uri;
+}
+```
+
+Match the certificate paths to the main block, run `sudo nginx -t`, then `sudo systemctl reload nginx`. `curl -s -o /dev/null -w "%{http_code} -> %{redirect_url}\n" https://www.accidentalscientist.net/nem/` must return `301` to the apex.
+
 Review `SECURE_SSL_REDIRECT`, HSTS, secure cookies, SSH policy, firewall, `fail2ban`, and admin protection through a lockout-safe procedure. Do not enable HSTS until HTTPS and proxy handling are verified.
 
 ## 2.2 Contact mail topology and recovery
@@ -190,7 +207,7 @@ This section answers whether the site owner must do recurring work after deploym
 | World Ledger | Yes only when deliberately revising the dataset | Manual, reviewed release | Generate locally, inspect the dataset diff, test, commit, and deploy | Existing Giga Dataset remains stable |
 | StillPoint | Only when guided content changes | As needed | Upload an MP3 through admin | Existing guided audio remains |
 | Portfolio Pulse | No | None | User CSVs are processed and discarded per request | No persistent dataset exists |
-| Life Compass | No routine upload | Only when frontend code changes | Build from `personal_dashboard` and deploy compiled assets | Existing application and user data remain |
+| Life Compass | No routine upload | Only when interface code changes | Edit `app.html`, `v2.css` and `v2.js` in this repository, bump the `?v=` cache-buster, and deploy (see §3.8) | Existing application and user data remain |
 
 Until automated failure notifications are installed, the owner must inspect each scheduled run or the corresponding public freshness state every week.
 

@@ -64,8 +64,10 @@ class PageSmokeTests(TestCase):
 
     def test_life_compass_ok(self):
         self.assertEqual(self.client.get(reverse('life_compass:home')).status_code, 200)
-        self.assertEqual(self.client.get(reverse('life_compass:strategy')).status_code, 200)
-        self.assertEqual(self.client.get(reverse('life_compass:execution')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('life_compass:strategy')).status_code, 301)
+        self.assertEqual(self.client.get(reverse('life_compass:strategy'))['Location'], '/life-compass/#map')
+        self.assertEqual(self.client.get(reverse('life_compass:execution')).status_code, 301)
+        self.assertEqual(self.client.get(reverse('life_compass:execution'))['Location'], '/life-compass/')
 
     def test_portfolio_pulse_ok(self):
         self.assertEqual(self.client.get(reverse('portfolio_pulse:dashboard')).status_code, 200)
@@ -357,3 +359,39 @@ class ImportFigureStorageTests(TestCase):
             call_command('prune_orphan_media', '--delete')
             self.assertFalse(os.path.exists(orphan))
             self.assertEqual(len(self._blog_files()), 3)  # the referenced files survive
+
+
+from django.test import TestCase as _TestCase, override_settings as _override_settings
+from django.urls import reverse as _reverse
+
+
+@_override_settings(
+    ALLOWED_HOSTS=['testserver', 'www.accidentalscientist.net'],
+    SITE_URL='https://accidentalscientist.net',
+)
+class CanonicalHostTests(_TestCase):
+    """A page reached on another hostname must still point at the one public origin."""
+
+    WWW = {'HTTP_HOST': 'www.accidentalscientist.net'}
+
+    def test_canonical_and_og_url_ignore_the_request_host(self):
+        response = self.client.get('/', **self.WWW)
+        self.assertContains(response, '<link rel="canonical" href="https://accidentalscientist.net/">')
+        self.assertContains(response, '<meta property="og:url" content="https://accidentalscientist.net/">')
+
+    def test_robots_points_at_the_canonical_sitemap(self):
+        response = self.client.get('/robots.txt', **self.WWW)
+        self.assertContains(response, 'Sitemap: https://accidentalscientist.net/sitemap.xml')
+
+    def test_sitemap_locations_use_the_canonical_host(self):
+        response = self.client.get('/sitemap.xml', **self.WWW)
+        self.assertContains(response, '<loc>https://accidentalscientist.net/</loc>')
+        self.assertNotContains(response, 'www.accidentalscientist.net')
+
+    def test_utility_pages_are_not_indexed(self):
+        for url in (_reverse('life_compass:login'), _reverse('contact_success')):
+            self.assertContains(self.client.get(url), '<meta name="robots" content="noindex">')
+
+    def test_life_compass_declares_its_canonical(self):
+        response = self.client.get(_reverse('life_compass:home'), **self.WWW)
+        self.assertContains(response, '<link rel="canonical" href="https://accidentalscientist.net/life-compass/">')

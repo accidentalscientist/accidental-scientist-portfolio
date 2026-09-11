@@ -40,7 +40,7 @@ def robots_txt(request):
         "Disallow: /admin/",
         "Disallow: /markdownx/",
         "",
-        f"Sitemap: {request.scheme}://{request.get_host()}/sitemap.xml",
+        f"Sitemap: {settings.SITE_URL}/sitemap.xml",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain")
 
