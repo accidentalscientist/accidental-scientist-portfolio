@@ -14,7 +14,7 @@ Every entry is ordered problem, then solution, then reason — stated in a claus
 
 | Version | Theme | Date |
 |---|---|---|
-| 2.9.2 | One public address for every page: canonical links, sitemap and robots.txt stop echoing the request host; legacy LifeCompass routes redirect; utility pages leave the index | Unreleased |
+| 2.9.2 | One public address for every page: canonical links, sitemap and robots.txt stop echoing the request host; legacy LifeCompass routes redirect; utility pages leave the index; the LifeCompass Main Focus can be set again | Unreleased |
 | 2.9.1 | Ambitions can be deleted, deliberately; a Project's record reads as prose instead of a stack of text boxes | Unreleased |
 | 2.9.0 | Life Compass v2: a rebuilt navigation system on a normalized schema, replacing the JSON-blob tool | 10 Sep 2026 |
 | 2.8.11 | The article media store stops accumulating a dead copy of every figure on each import; 820 existing orphans (284 MB, 92% of the store) marked for prune | 10 Sep 2026 |
@@ -71,6 +71,7 @@ Every entry is ordered problem, then solution, then reason — stated in a claus
 - Carries the demo-notice rewording committed after the `v2.9.1` tag (`0c9defe`): *A sample voyage to explore freely. Changes stay in this browser and never reach a real account.*
 - `docs/DEPLOYMENT.md`: the §3 summary row for Life Compass no longer describes the v1 `personal_dashboard` build, and §2.1 documents `SITE_URL` and the nginx `www` redirect.
 - Five new tests: the canonical link and `og:url` ignore the request host; `robots.txt` points at the canonical sitemap; sitemap locations use the canonical host; login and message-sent are `noindex`; LifeCompass declares its canonical. The two tests that expected the legacy LifeCompass routes to return 200 now expect the redirects. No migration.
+- **Life Compass: the Main Focus could not be set on a real account.** The dialog lists only On Course Projects in the active Season, and nothing in the v2 interface ever put a Project into a Season (the plot form drops it, and neither setting a state nor beginning a Season attached one), so the list was always empty outside the demo. A Project now joins the active Season when it is put On Course; beginning a Season takes aboard every Project already On Course without one; and choosing a Main Focus adopts an unattached On Course Project, so existing Projects work with no data repair. Ideas and other Seasons' Projects are still refused. An empty list now says why (*No Season is under way* / *No Project is On Course yet*) and disables *Set focus*. Five tests; cache-buster `20260914a`.
 - **Deploy notes:** no migration and no data change. Set `SITE_URL` in `.env` only if the public origin ever differs from the default. **Apply the `www` redirect in nginx (§2.1)**: the code makes every copy point at the right canonical, but only the redirect removes the duplicate host. After deploying, use *Validate fix* in Search Console on the *Duplicate* and *Crawled – currently not indexed* reasons, and resubmit the sitemap.
 
 ## 2.9.1: Ambitions can be deleted, and a Project's record reads as a record (Unreleased)

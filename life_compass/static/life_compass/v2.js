@@ -171,7 +171,10 @@ function applyDemoAction(action, data) {
   if (action === "create_season") {
     if (data.status === "active" && state.seasons.some(season => season.status === "active")) throw new Error("Close the current Season formally before beginning another one.");
     if (data.status === "draft" && state.seasons.some(season => season.status === "draft")) throw new Error("A Horizon is already plotted. One next Season is enough.");
-    state.seasons.push({id: crypto.randomUUID(), sequence: state.seasons.length + 1, ambition_title: ambitionById(data.ambition_id)?.title || "", closing_reflection: "", completion_evidence: [], ...data});
+    const season = {id: crypto.randomUUID(), sequence: state.seasons.length + 1, ambition_title: ambitionById(data.ambition_id)?.title || "", closing_reflection: "", completion_evidence: [], ...data};
+    state.seasons.push(season);
+    // beginning a crossing takes aboard the Projects already On Course
+    if (season.status === "active") state.projects.forEach(project => { if (project.state === "on_course" && !project.season_id) project.season_id = season.id; });
   }
   if (action === "create_project") {
     const season = seasonById(data.season_id);
@@ -189,6 +192,7 @@ function applyDemoAction(action, data) {
       if (data.state === "victory" && (!tasksForProject(project.id).length || tasksForProject(project.id).some(task => !task.completed_at))) throw new Error("Complete every required Task before declaring Project Victory.");
       project.state = data.state;
       project.completed_at = data.state === "victory" ? now : null;
+      if (data.state === "on_course" && !project.season_id && activeSeason()) project.season_id = activeSeason().id;
       if (data.state === "victory") state.wake.unshift({id: crypto.randomUUID(), event_type: "project_victory", occurred_at: now, title: project.title, project_id: project.id, metadata: {}});
     }
   }
@@ -218,6 +222,11 @@ function applyDemoAction(action, data) {
   if (action === "set_main_focus") {
     if (state.main_focus) throw new Error("This week's Main Focus is locked.");
     const project = projectById(data.project_id);
+    const season = activeSeason();
+    if (!season) throw new Error("Begin a Season before setting a Main Focus.");
+    if (!project || project.state !== "on_course") throw new Error("Choose one On Course Project from the active Season.");
+    if (!project.season_id) project.season_id = season.id;
+    else if (project.season_id !== season.id) throw new Error("That Project belongs to a different Season.");
     state.main_focus = {week_start: dateIso(startOfWeek(new Date())), project_id: data.project_id, finish_line: project?.finish_line || project?.title || "", completed_at: null};
     state.main_focus_history = [...(state.main_focus_history || []), {...state.main_focus, project_title: projectLabel(data.project_id), season_id: projectById(data.project_id)?.season_id || null}];
   }
@@ -1944,7 +1953,25 @@ function populateForms() {
   });
   qsa('select[name="season_id"]').forEach(select => { select.innerHTML = `<option value="">No Season yet</option>` + seasonOptions; });
   const focusSelect = qs('[data-form="main_focus"] select[name="project_id"]');
-  if (focusSelect) focusSelect.innerHTML = state.projects.filter(project => project.state === "on_course" && project.season_id === activeSeason()?.id).map(project => `<option value="${project.id}">${esc(project.title)}</option>`).join("");
+  if (focusSelect) {
+    // An On Course Project with no Season yet joins the active one when it is chosen.
+    const season = activeSeason();
+    const eligible = season
+      ? state.projects.filter(project => project.state === "on_course" && (!project.season_id || project.season_id === season.id))
+      : [];
+    focusSelect.innerHTML = eligible.map(project => `<option value="${project.id}">${esc(project.title)}</option>`).join("");
+    // An empty dropdown says nothing; say why there is nothing to choose.
+    const empty = qs("[data-main-focus-empty]");
+    if (empty) {
+      empty.hidden = eligible.length > 0;
+      empty.textContent = !season
+        ? "No Season is under way. Begin one from Map \u2192 Seasons, then set the Main Focus."
+        : "No Project is On Course yet. Open a Project, put it On Course, then set it here.";
+    }
+    focusSelect.closest("label").hidden = eligible.length === 0;
+    const submit = qs('[data-form="main_focus"] [data-submit]');
+    if (submit) submit.disabled = eligible.length === 0;
+  }
   const dialogOpen = form => form?.closest("dialog")?.open;
   const profileForm = qs('[data-form="profile"]');
   if (profileForm && !dialogOpen(profileForm)) {

@@ -5,7 +5,39 @@ Implemented work is recorded in `V2_DESIGN.md`, not here.
 
 ## Next up
 
-### Iconography — a drawn set, not Bootstrap Icons
+### A way back to the rest of the site
+LifeCompass renders standalone, and the brand mark in the top left links to LifeCompass's own
+home (`life_compass:home`), so there is no route back to the portfolio's Projects page short of
+editing the URL. Signing out is the only built-in exit, because `logout` redirects to
+`/projects/`. Wanted: an unobtrusive way out, such as a small *Accidental Scientist* back link
+beside the brand, or the brand linking to `/projects/` with LifeCompass's own home kept on the
+nav. It is wayfinding, so it stays out of the hero.
+
+### Dusk artwork: experiment
+The Dusk ground is `bireme_following_nightsky.png` under a navy veil
+(`rgba(6,18,27,.62)` to `rgba(5,15,24,.78)`), and the hero bands reuse the same image. It works,
+but reads murky. Try these side by side: a lighter veil with a stronger panel edge; a moonlit
+variant of the landfall image, so Dawn and Dusk share one composition; a gradient-only night
+ground with the illustration kept to the bands; a different crop per band. Judge each at 90%
+zoom and on a phone.
+
+### Reordering Tasks, and sequential Tasks
+`ProjectTask.sort_order` exists and Task ordering already uses it, but nothing lets you change
+it. Two ideas to explore:
+
+- **Reorder**: drag, or up and down controls, in the Project detail panel's Required Tasks list,
+  saved to `sort_order`.
+- **Sequential Tasks**: mark a Project's Tasks as a sequence, so only the next open Task can be
+  chosen for Today's Work and the later ones read as locked. The schema has a head start:
+  `TaskDependency` (a Task and its prerequisite, with unique and not-its-own-dependency
+  constraints) exists but has never been written. A simple sequence is each Task depending on
+  the one before; decide whether a per-Project *sequential* switch is clearer than exposing
+  dependencies directly.
+
+Open questions: does a sequence block *crossing* a later Task, or only *choosing* it for the
+day? And when the only available Task is a hard one, what happens to the chain?
+
+### Iconography: a drawn set, not Bootstrap Icons
 The interface currently borrows Bootstrap Icons for the primary nav (`bi-compass`,
 `bi-brightness-alt-high`, `bi-bullseye`, `bi-award`, `bi-map`) and a check glyph. They are
 generic UI icons in an interface that otherwise refuses generic UI — every other mark on the
@@ -17,6 +49,11 @@ flag, chain, log — replacing every Bootstrap glyph, at a single stroke weight,
 `<symbol>`s so they take `currentColor` and need no third-party stylesheet. Removing the
 jsDelivr link would also drop one external request from every page load.
 
+**Research first (added 2026-09-13).** Before drawing anything, survey what reads well at nav
+size: a custom single-stroke set, an open line set restyled to the palette (Phosphor, Lucide,
+Tabler), or engraved-style marks that match the bireme artwork. Compare candidates at 16px and
+24px, in Dawn and Dusk, and at 90% zoom before committing to one.
+
 ### Mobile layout
 Reported clunky on a phone after the 2.9.0 deploy. The interface was designed and reviewed at
 desktop widths (1440–1680 CSS px); the hero bands, the two-pane Season workspace, the Victory
@@ -24,6 +61,11 @@ grid and the Project detail panel collapse to single columns by media query but 
 reviewed at that size. Needs a dedicated pass at 375–430px: band height and title size, the
 chain's fourteen columns, the calendar's eighth WEEK column, touch targets for hold-to-cross,
 and the fixed-position season menu.
+
+**Reported again 2026-09-13: lots of overlap, and it looks hasty.** Test on a real phone, not
+only an emulated viewport, and list every overlap view by view. Fix by reflowing rather than
+shrinking type: the band's right third stacked under the title, a horizontally scrolling chain,
+a collapsible calendar, and panels that stop sharing rows.
 
 ## Open: how to draw a met week
 

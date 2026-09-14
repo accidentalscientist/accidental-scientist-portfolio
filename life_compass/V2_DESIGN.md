@@ -839,6 +839,34 @@ as example text. It now reads *Name this Project*.
 
 **Mobile** was reported clunky and is on `ROADMAP.md` for its own pass.
 
+## A Main Focus that can actually be set — 2026-09-14 (twenty-sixth)
+
+Cache-buster `?v=20260914a`. All 330 tests pass. Folded into `2.9.2`.
+
+**The bug, live in production.** The Main Focus dialog's Project list was empty. Both the
+dropdown and `set_main_focus` accept only an On Course Project **in the active Season**, but no
+path through the v2 interface ever put a Project into a Season: the plot form drops
+`season_id`, `set_project_state` never touched it, and beginning a Season attached nothing. Only
+seeded or v1-imported Projects had one, which is why the demo always worked and a real account
+never could.
+
+**Fix — a Project joins the crossing under way at the moment it sets sail:**
+
+- **Put On Course** while a Season is active → the Project joins that Season.
+- **Begin a Season** → every Project already On Course without a Season joins it. Ideas stay
+  unattached; they have not set sail.
+- **Choose a Main Focus** → an On Course Project with no Season is adopted into the active one,
+  so Projects sailed before this fix are selectable with no data repair. An Idea, a Project from
+  a different Season, or no active Season at all are still refused, each with its own message.
+- **An empty dropdown now explains itself** and disables *Set focus*: *No Season is under way…*
+  or *No Project is On Course yet…*.
+
+Demo reducers mirror all four. Five tests: On Course joins the active Season; beginning a Season
+takes aboard sailing Projects but not Ideas; Main Focus adopts an unattached Project; Ideas and
+other Seasons are refused; no active Season is refused. Checked in the demo with every On Course
+Project stripped of its Season: all three listed, the chosen one adopted into the active Season,
+the other two left alone; with no active Season the dialog shows the explanation and no list.
+
 ## Deliberately not done yet
 
 - No legacy data has been deleted or automatically converted.

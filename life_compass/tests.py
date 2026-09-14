@@ -147,6 +147,81 @@ class LifeCompassV2Tests(TestCase):
         self.assertNotEqual(response.status_code, 200)
         self.assertTrue(Ambition.objects.filter(pk=theirs.pk).exists())
 
+    def _active_season(self, ambition):
+        from datetime import timedelta
+        from life_compass.models import Season
+        today = timezone.localdate()
+        return Season.objects.create(
+            user=self.user_a, ambition=ambition, sequence=1, north_star='A crossing under way',
+            start_date=today - timedelta(days=7), end_date=today + timedelta(days=60), status='active',
+        )
+
+    def test_putting_a_project_on_course_joins_the_active_season(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        season = self._active_season(ambition)
+        project = Project.objects.create(user=self.user_a, ambition=ambition, title='Plotted in the interface')
+        self.assertIsNone(project.season_id)
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('set_project_state', {'project_id': str(project.id), 'state': 'on_course'})
+        self.assertEqual(response.status_code, 200)
+        project.refresh_from_db()
+        self.assertEqual(project.season_id, season.id)
+
+    def test_main_focus_adopts_an_on_course_project_without_a_season(self):
+        from life_compass.models import WeeklyMainFocus
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        season = self._active_season(ambition)
+        project = Project.objects.create(user=self.user_a, ambition=ambition, title='Sailed before the fix', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('set_main_focus', {'project_id': str(project.id)})
+        self.assertEqual(response.status_code, 200)
+        project.refresh_from_db()
+        self.assertEqual(project.season_id, season.id)
+        self.assertTrue(WeeklyMainFocus.objects.filter(user=self.user_a, project=project).exists())
+
+    def test_main_focus_still_refuses_ideas_and_other_seasons(self):
+        from datetime import date
+        from life_compass.models import Season, WeeklyMainFocus
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        self._active_season(ambition)
+        closed = Season.objects.create(
+            user=self.user_a, ambition=ambition, sequence=2, north_star='An earlier crossing',
+            start_date=date(2025, 1, 6), end_date=date(2025, 3, 30), status='closed',
+        )
+        idea = Project.objects.create(user=self.user_a, ambition=ambition, title='Still an idea')
+        elsewhere = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='From another Season', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        for project in (idea, elsewhere):
+            response = self.post_action('set_main_focus', {'project_id': str(project.id)})
+            self.assertNotEqual(response.status_code, 200)
+        self.assertFalse(WeeklyMainFocus.objects.filter(user=self.user_a).exists())
+
+    def test_beginning_a_season_takes_aboard_unattached_on_course_projects(self):
+        from datetime import timedelta
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        sailing = Project.objects.create(user=self.user_a, ambition=ambition, title='Already sailing', state='on_course')
+        idea = Project.objects.create(user=self.user_a, ambition=ambition, title='Still an idea')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        today = timezone.localdate()
+        response = self.post_action('create_season', {
+            'ambition_id': str(ambition.id), 'north_star': 'A new crossing', 'status': 'active',
+            'start_date': today.isoformat(), 'end_date': (today + timedelta(days=55)).isoformat(),
+        })
+        self.assertEqual(response.status_code, 200)
+        sailing.refresh_from_db()
+        idea.refresh_from_db()
+        self.assertIsNotNone(sailing.season_id)
+        self.assertIsNone(idea.season_id)
+
+    def test_main_focus_needs_a_season_under_way(self):
+        from life_compass.models import WeeklyMainFocus
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        project = Project.objects.create(user=self.user_a, ambition=ambition, title='No crossing', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('set_main_focus', {'project_id': str(project.id)})
+        self.assertNotEqual(response.status_code, 200)
+        self.assertFalse(WeeklyMainFocus.objects.filter(user=self.user_a).exists())
+
     def test_project_task_completion_creates_needle_event(self):
         ambition = Ambition.objects.create(user=self.user_a, title='Craft')
         project = Project.objects.create(user=self.user_a, ambition=ambition, title='Publish guide', state='on_course')

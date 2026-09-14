@@ -14,8 +14,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-    <link rel="stylesheet" href="{% static 'life_compass/v2.css' %}?v=20260911a">
-    <script type="module" src="{% static 'life_compass/v2.js' %}?v=20260911a"></script>
+    <link rel="stylesheet" href="{% static 'life_compass/v2.css' %}?v=20260914a">
+    <script type="module" src="{% static 'life_compass/v2.js' %}?v=20260914a"></script>
   </head>
   <body
     data-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}"
@@ -253,6 +253,7 @@
       <form method="dialog" data-form="main_focus">
         <div class="lc-dialog-heading"><div><p class="lc-kicker">One course this week</p><h2>Set the Main Focus</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
         <label>Project<select name="project_id" required></select></label>
+        <p class="lc-guidance is-warning" data-main-focus-empty hidden></p>
         <p class="lc-field-note">This Project is the weekly commitment. The Main Focus completes only when every required Project Task is complete and the Project reaches Victory.</p>
         <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Set focus</button></div>
       </form>

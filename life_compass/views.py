@@ -828,12 +828,16 @@ def _apply_v2_action(user, action, data):
         if status == "draft" and Season.objects.filter(user=user, status="draft").exists():
             raise ValueError("A Horizon is already plotted. One next Season is enough.")
         sequence = (Season.objects.filter(user=user).order_by("-sequence").values_list("sequence", flat=True).first() or 0) + 1
-        Season.objects.create(
+        season = Season.objects.create(
             user=user, ambition=ambition, sequence=sequence, name=_as_str(data.get("name")),
             north_star=_as_str(data.get("north_star")), operating_bearing=_as_str(data.get("operating_bearing")),
             start_date=start, end_date=end, completion_mode=data.get("completion_mode", "fixed_term"),
             status=status if status in {"draft", "active"} else "draft",
         )
+        if season.status == "active":
+            # Beginning a crossing takes aboard every Project already On Course that
+            # does not yet belong to a Season. update() skips auto_now, so set it.
+            Project.objects.filter(user=user, state="on_course", season__isnull=True).update(season=season, updated_at=now)
         return
 
     if action == "create_project":
@@ -880,7 +884,16 @@ def _apply_v2_action(user, action, data):
         was_victory = project.state == "victory"
         project.state = state
         project.completed_at = now if state == "victory" else None
-        project.save(update_fields=["state", "completed_at", "updated_at"])
+        update_fields = ["state", "completed_at", "updated_at"]
+        # A Project that sets sail joins the crossing under way. Without this, a
+        # Project plotted in the interface never belongs to any Season, so it can
+        # never be chosen as a Main Focus or counted as a required outcome.
+        if state == "on_course" and project.season_id is None:
+            active_season = Season.objects.filter(user=user, status="active").first()
+            if active_season:
+                project.season = active_season
+                update_fields.append("season")
+        project.save(update_fields=update_fields)
         if state == "victory" and not was_victory:
             WakeEvent.objects.create(user=user, event_type="project_victory", occurred_at=now, title=project.title, project=project)
             focus = WeeklyMainFocus.objects.filter(user=user, week_start=_week_start(), project=project, completed_at__isnull=True).first()
@@ -953,8 +966,17 @@ def _apply_v2_action(user, action, data):
             raise ValueError("This week's Main Focus is locked.")
         project = _owned(Project, user, data.get("project_id"))
         active_season = Season.objects.filter(user=user, status="active").first()
-        if not project or project.state != "on_course" or not active_season or project.season_id != active_season.id:
+        if not active_season:
+            raise ValueError("Begin a Season before setting a Main Focus.")
+        if not project or project.state != "on_course":
             raise ValueError("Choose one On Course Project from the active Season.")
+        if project.season_id is None:
+            # Projects put On Course before this fix never joined a Season. Adopt
+            # them into the crossing under way instead of leaving them unselectable.
+            project.season = active_season
+            project.save(update_fields=["season", "updated_at"])
+        elif project.season_id != active_season.id:
+            raise ValueError("That Project belongs to a different Season.")
         WeeklyMainFocus.objects.create(
             user=user, week_start=_week_start(), project=project,
             finish_line=project.finish_line or project.title,
