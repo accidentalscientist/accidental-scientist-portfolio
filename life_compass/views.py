@@ -4,7 +4,7 @@ from datetime import date as date_cls, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import models, transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -603,7 +603,74 @@ def _demo_state():
     }
 
 
+PROJECT_STATE_LABELS = dict(Project.STATE_CHOICES)
+
+
+def _season_snapshot(season):
+    """Where each of a Season's Projects stood when it closed, as readable lines.
+
+    Unfinished Projects sail on into the next Season, so the closed Season
+    keeps this record of what it carried rather than relying on live links.
+    """
+    lines = []
+    for project in Project.objects.filter(season=season).prefetch_related("tasks"):
+        tasks = list(project.tasks.all())
+        done = sum(1 for task in tasks if task.completed_at)
+        lines.append(f"{project.title.strip()}: {done}/{len(tasks)} Tasks, {PROJECT_STATE_LABELS.get(project.state, project.state)}")
+    return lines
+
+
+def _close_season(user, season, occurred_at, reason, **detail):
+    season.status = "closed"
+    season.completion_evidence = _season_snapshot(season)
+    season.save(update_fields=["status", "completion_evidence", "updated_at"])
+    WakeEvent.objects.create(
+        user=user, event_type="season_closed", occurred_at=occurred_at,
+        title=season.name or f"Season {season.sequence}",
+        metadata={"season_id": str(season.id), "reason": reason, **detail},
+    )
+
+
+@transaction.atomic
+def _close_ended_seasons(user):
+    """Close the active Season once its hard end has passed, or, for a
+    projects-complete Season, once every one of its Projects is a Victory.
+
+    A Season's dates cannot be escaped, so nothing else closes one: this runs
+    whenever the user's data is read or changed, the way a finished Focus
+    Watch is completed on read.
+    """
+    today = timezone.localdate()
+    for season in Season.objects.select_for_update().filter(user=user, status="active"):
+        if season.end_date < today:
+            # Recorded at the end of its last day, not whenever it was noticed.
+            ended = timezone.make_aware(datetime.combine(season.end_date, time(23, 59)))
+            _close_season(user, season, ended, "hard_end")
+        elif season.completion_mode == "projects_complete":
+            projects = Project.objects.filter(season=season)
+            if projects.exists() and not projects.exclude(state="victory").exists():
+                _close_season(user, season, timezone.now(), "projects_complete")
+
+
+def _end_season_early(user, season, now):
+    """The deliberate way out of a crossing before its hard end. The Season keeps
+    its record and is dated to the day it actually ended."""
+    planned_end = season.end_date
+    season.end_date = max(timezone.localdate(), season.start_date)
+    season.save(update_fields=["end_date", "updated_at"])
+    _close_season(user, season, now, "ended_early", planned_end=_iso(planned_end))
+
+
+def _take_aboard(user, season, now):
+    """Beginning a crossing takes aboard every On Course Project that has no
+    Season yet, or whose Season has closed with it unfinished."""
+    Project.objects.filter(user=user, state="on_course").filter(
+        models.Q(season__isnull=True) | models.Q(season__status="closed")
+    ).update(season=season, updated_at=now)  # update() skips auto_now, so set it.
+
+
 def _serialize_v2(user):
+    _close_ended_seasons(user)
     profile = CompassProfile.objects.filter(user=user).first()
     ambitions = list(Ambition.objects.filter(user=user))
     seasons = list(Season.objects.filter(user=user).select_related("ambition"))
@@ -773,6 +840,8 @@ def _record_project_victory(user, project, now):
 @transaction.atomic
 def _apply_v2_action(user, action, data):
     now = timezone.now()
+    # A Season past its hard end must be closed before anything acts on it.
+    _close_ended_seasons(user)
     if action == "save_profile":
         profile, _ = CompassProfile.objects.get_or_create(user=user)
         profile.purpose = _as_str(data.get("purpose"))
@@ -813,11 +882,72 @@ def _apply_v2_action(user, action, data):
         ambition.delete()
         return
 
+    if action in {"archive_ambition", "restore_ambition"}:
+        ambition = _owned(Ambition, user, data.get("ambition_id"))
+        if not ambition:
+            raise ValueError("That Ambition could not be found.")
+        if action == "archive_ambition":
+            # Archiving is always possible. Setting aside the North Star of the crossing
+            # under way ends that Season today, and a plotted Horizon it steers is
+            # removed (nothing has happened in it yet). Both need explicit confirmation.
+            open_seasons = list(ambition.seasons.filter(status__in=["active", "draft"]))
+            if open_seasons and data.get("confirm") is not True:
+                raise ValueError("This Ambition steers the current or next Season. Confirm to end or remove that Season and archive it.")
+            for season in open_seasons:
+                if season.status == "active":
+                    _end_season_early(user, season, now)
+                else:
+                    season.delete()  # its Projects simply return to having no Season
+            ambition.status = "retired"
+        else:
+            ambition.status = "active"
+        ambition.save(update_fields=["status", "updated_at"])
+        return
+
+    if action == "end_season":
+        # The one deliberate way out of a crossing before its hard end. The Season
+        # keeps its record and is dated to the day it actually ended.
+        season = _owned(Season, user, data.get("season_id"))
+        if not season or season.status != "active":
+            raise ValueError("Only the Season under way can be ended.")
+        if data.get("confirm") is not True:
+            raise ValueError("Confirm that this Season should end now.")
+        _end_season_early(user, season, now)
+        return
+
+    if action == "save_closing_reflection":
+        season = _owned(Season, user, data.get("season_id"))
+        if not season or season.status != "closed":
+            raise ValueError("A closing reflection belongs to a Season that has ended.")
+        season.closing_reflection = _as_str(data.get("closing_reflection")).strip()[:2000]
+        season.save(update_fields=["closing_reflection", "updated_at"])
+        return
+
+    if action == "begin_season":
+        season = _owned(Season, user, data.get("season_id"))
+        if not season or season.status != "draft":
+            raise ValueError("Only the plotted Horizon can be begun.")
+        if Season.objects.filter(user=user, status="active").exists():
+            raise ValueError("Close the current Season formally before beginning another one.")
+        today = timezone.localdate()
+        if season.end_date < today:
+            raise ValueError("This Horizon's hard end has already passed. Plot a new Season instead.")
+        if season.start_date > today:
+            # Setting sail early keeps the Season's planned length.
+            season.end_date = today + (season.end_date - season.start_date)
+            season.start_date = today
+        season.status = "active"
+        season.save(update_fields=["status", "start_date", "end_date", "updated_at"])
+        _take_aboard(user, season, now)
+        return
+
     if action == "create_season":
         ambition = _owned(Ambition, user, data.get("ambition_id"))
         if not ambition:
             raise ValueError("Choose the Ambition that will become this Season's North Star.")
-        start = date_cls.fromisoformat(data["start_date"])
+        if ambition.status == "retired":
+            raise ValueError("That Ambition is archived. Restore it before it steers a Season.")
+        start =date_cls.fromisoformat(data["start_date"])
         end = date_cls.fromisoformat(data["end_date"])
         duration = (end - start).days + 1
         if duration < 14 or duration > 182:
@@ -835,9 +965,7 @@ def _apply_v2_action(user, action, data):
             status=status if status in {"draft", "active"} else "draft",
         )
         if season.status == "active":
-            # Beginning a crossing takes aboard every Project already On Course that
-            # does not yet belong to a Season. update() skips auto_now, so set it.
-            Project.objects.filter(user=user, state="on_course", season__isnull=True).update(season=season, updated_at=now)
+            _take_aboard(user, season, now)
         return
 
     if action == "create_project":
@@ -847,6 +975,8 @@ def _apply_v2_action(user, action, data):
             ambition = season.ambition
         if not ambition:
             raise ValueError("Every Project belongs to an Ambition. Choose one.")
+        if ambition.status == "retired":
+            raise ValueError("That Ambition is archived. Restore it before plotting Projects under it.")
         title = _as_str(data.get("title")).strip()
         if not title:
             raise ValueError("A Project needs a title.")

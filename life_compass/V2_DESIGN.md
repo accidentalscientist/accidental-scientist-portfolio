@@ -873,7 +873,7 @@ the other two left alone; with no active Season the dialog shows the explanation
 - No production deployment has been triggered.
 - The local private account was populated directly in its database with three illustrative closed Seasons and one drafted future Season. No personal seed data is stored in repository code, and the generic anonymous demonstration remains completely separate.
 - Task dependencies exist in the data model but do not yet have a visual dependency editor.
-- Season closing, reflection editing and formal project carry-forward workflows need the next implementation pass.
+- Season closing, reflection editing and project carry-forward shipped in 2.10.0: a Season closes at its hard end (or when a projects-complete Season's Projects are all Victories), can be ended early with confirmation, takes a closing reflection, and keeps a `completion_evidence` snapshot; the next Season takes aboard unfinished On Course Projects. Moving unfinished Projects to To Revisit at close was deliberately not done.
 - Calendar day-detail drawers and richer cross-month comparisons remain to be added.
 - The project-detail “Add Task” flow is still a `window.prompt()`; it should become an inline field.
 - To Revisit is still a manually selectable Project state; it should be populated only by the Season-close workflow.

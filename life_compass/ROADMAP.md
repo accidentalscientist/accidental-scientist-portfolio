@@ -5,14 +5,6 @@ Implemented work is recorded in `V2_DESIGN.md`, not here.
 
 ## Next up
 
-### A way back to the rest of the site
-LifeCompass renders standalone, and the brand mark in the top left links to LifeCompass's own
-home (`life_compass:home`), so there is no route back to the portfolio's Projects page short of
-editing the URL. Signing out is the only built-in exit, because `logout` redirects to
-`/projects/`. Wanted: an unobtrusive way out, such as a small *Accidental Scientist* back link
-beside the brand, or the brand linking to `/projects/` with LifeCompass's own home kept on the
-nav. It is wayfinding, so it stays out of the hero.
-
 ### Dusk artwork: experiment
 The Dusk ground is `bireme_following_nightsky.png` under a navy veil
 (`rgba(6,18,27,.62)` to `rgba(5,15,24,.78)`), and the hero bands reuse the same image. It works,
@@ -36,23 +28,6 @@ it. Two ideas to explore:
 
 Open questions: does a sequence block *crossing* a later Task, or only *choosing* it for the
 day? And when the only available Task is a hard one, what happens to the chain?
-
-### Iconography: a drawn set, not Bootstrap Icons
-The interface currently borrows Bootstrap Icons for the primary nav (`bi-compass`,
-`bi-brightness-alt-high`, `bi-bullseye`, `bi-award`, `bi-map`) and a check glyph. They are
-generic UI icons in an interface that otherwise refuses generic UI — every other mark on the
-page is drawn from the product's own language: the needle cross, the week squares, the chain
-tape, the rotated-square kicker bullet.
-
-Wanted: one drawn set in the app's own hand — compass rose, ship, anchor, sextant, wheel, seal,
-flag, chain, log — replacing every Bootstrap glyph, at a single stroke weight, inline as SVG
-`<symbol>`s so they take `currentColor` and need no third-party stylesheet. Removing the
-jsDelivr link would also drop one external request from every page load.
-
-**Research first (added 2026-09-13).** Before drawing anything, survey what reads well at nav
-size: a custom single-stroke set, an open line set restyled to the palette (Phosphor, Lucide,
-Tabler), or engraved-style marks that match the bireme artwork. Compare candidates at 16px and
-24px, in Dawn and Dusk, and at 90% zoom before committing to one.
 
 ### Mobile layout
 Reported clunky on a phone after the 2.9.0 deploy. The interface was designed and reviewed at
@@ -151,7 +126,8 @@ One weight for both is why dense panels like Required outcomes read busy.
 
 ## Known gaps
 
-- A Project cannot be moved to a different Ambition, so an Ambition that carries Projects can never be deleted, including an accidental duplicate that already had a Project plotted under it.
+- A Project cannot be moved to a different Ambition, so an Ambition that carries Projects can never be deleted, including an accidental duplicate that already had a Project plotted under it. Archiving (2.10.0) now sets such an Ambition aside without loss; moving Projects remains the fix for a true duplicate.
+- The section glyphs idea (Carried from the `3ae2ef10` review, item 6) can now reuse the brass-seal `<symbol>` set in `app.html` instead of drawing a second set.
 - The Upkeep **target** is immutable once set — a mis-typed target ruins the week.
   Allow edits until the first entry lands.
 - Upkeep history is visible only for the current week.

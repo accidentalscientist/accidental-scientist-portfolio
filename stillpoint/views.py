@@ -21,13 +21,17 @@ def timer(request):
 @csrf_protect
 @require_http_methods(["GET", "POST"])
 def sessions(request):
-    """Server-side session log for signed-in users only — anonymous
-    visitors keep the existing localStorage-only demo behaviour, so this
-    view is a no-op (not a 403) for them rather than requiring login.
+    """Server-side session log for signed-in users only. Anonymous visitors
+    keep the localStorage-only demo and never post here.
+
+    A POST without a session is refused with 401 rather than quietly
+    accepted: it means a page that was signed in has since lost its sign-in
+    (expired, or signed out elsewhere), and the browser must keep the
+    session and retry after signing in, not believe it was saved.
     """
     if not request.user.is_authenticated:
         if request.method == "POST":
-            return JsonResponse({"status": "skipped"})
+            return JsonResponse({"error": "Signed out. Log in to save this session."}, status=401)
         return JsonResponse({"sessions": []})
 
     if request.method == "POST":
@@ -47,14 +51,19 @@ def sessions(request):
         if guided_session_id:
             guided_session = GuidedMeditation.objects.filter(pk=guided_session_id).first()
 
-        StillpointSession.objects.create(
+        # The browser retries a session until it hears back, so the same sit can
+        # arrive twice (a reply lost on a phone signal). Its completion moment
+        # identifies it: the second arrival is acknowledged, not stored again.
+        _, created = StillpointSession.objects.get_or_create(
             user=request.user,
             completed_at=completed_at,
-            duration_seconds=max(0, int(duration_seconds)),
-            mode=mode,
-            guided_session=guided_session,
+            defaults={
+                "duration_seconds": max(0, int(duration_seconds)),
+                "mode": mode,
+                "guided_session": guided_session,
+            },
         )
-        return JsonResponse({"status": "ok"})
+        return JsonResponse({"status": "ok", "created": created})
 
     queryset = StillpointSession.objects.filter(user=request.user)[:MAX_SESSIONS_RETURNED]
     return JsonResponse({

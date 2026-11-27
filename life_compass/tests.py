@@ -427,6 +427,286 @@ class LifeCompassV2Tests(TestCase):
         project.refresh_from_db()
         self.assertEqual(project.state, 'on_course')
 
+    # --- Seasons close themselves at their hard end ---
+
+    def _season(self, ambition, start, end, status='active', **extra):
+        return Season.objects.create(
+            user=self.user_a, ambition=ambition, north_star='A finite crossing',
+            start_date=start, end_date=end, status=status, **extra,
+        )
+
+    def test_season_past_its_hard_end_closes_when_read(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        season = self._season(ambition, today - timedelta(days=60), today - timedelta(days=1))
+        project = Project.objects.create(user=self.user_a, ambition=ambition, season=season, title='Unfinished', state='on_course')
+        ProjectTask.objects.create(project=project, title='Done', completed_at=timezone.now())
+        ProjectTask.objects.create(project=project, title='Open')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        data = self.client.get(self.url).json()['data']
+        season.refresh_from_db()
+        self.assertEqual(season.status, 'closed')
+        self.assertEqual(data['seasons'][0]['status'], 'closed')
+        # the record of what it carried survives the Projects sailing on
+        self.assertEqual(season.completion_evidence, ['Unfinished: 1/2 Tasks, On Course'])
+        closed = WakeEvent.objects.get(user=self.user_a, event_type='season_closed')
+        self.assertEqual(timezone.localtime(closed.occurred_at).date(), season.end_date)
+        # reading again does not close it twice
+        self.client.get(self.url)
+        self.assertEqual(WakeEvent.objects.filter(user=self.user_a, event_type='season_closed').count(), 1)
+
+    def test_season_on_its_last_day_stays_open(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        season = self._season(ambition, today - timedelta(days=27), today)
+        self.client.login(username='v2_user_a', password='pw12345a')
+        self.client.get(self.url)
+        season.refresh_from_db()
+        self.assertEqual(season.status, 'active')
+
+    def test_projects_complete_season_closes_when_every_project_is_a_victory(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        season = self._season(ambition, today - timedelta(days=7), today + timedelta(days=50), completion_mode='projects_complete')
+        project = Project.objects.create(user=self.user_a, ambition=ambition, season=season, title='Finished', state='victory', completed_at=timezone.now())
+        ProjectTask.objects.create(project=project, title='Done', completed_at=timezone.now())
+        self.client.login(username='v2_user_a', password='pw12345a')
+        self.client.get(self.url)
+        season.refresh_from_db()
+        self.assertEqual(season.status, 'closed')
+
+    def test_an_ended_season_no_longer_blocks_beginning_the_next(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        old = self._season(ambition, today - timedelta(days=60), today - timedelta(days=10))
+        carried = Project.objects.create(user=self.user_a, ambition=ambition, season=old, title='Carried over', state='on_course')
+        won = Project.objects.create(user=self.user_a, ambition=ambition, season=old, title='Won', state='victory', completed_at=timezone.now())
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('create_season', {
+            'ambition_id': str(ambition.id), 'north_star': 'The next crossing', 'status': 'active',
+            'start_date': today.isoformat(), 'end_date': (today + timedelta(days=55)).isoformat(),
+        })
+        self.assertEqual(response.status_code, 200)
+        new = Season.objects.get(user=self.user_a, status='active')
+        carried.refresh_from_db()
+        won.refresh_from_db()
+        self.assertEqual(carried.season_id, new.id)
+        self.assertEqual(won.season_id, old.id)
+
+    def test_closing_reflection_is_only_written_for_a_closed_season(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        active = self._season(ambition, today - timedelta(days=7), today + timedelta(days=50))
+        closed = self._season(ambition, today - timedelta(days=120), today - timedelta(days=70), status='closed')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        refused = self.post_action('save_closing_reflection', {'season_id': str(active.id), 'closing_reflection': 'Too early'})
+        self.assertEqual(refused.status_code, 400)
+        response = self.post_action('save_closing_reflection', {'season_id': str(closed.id), 'closing_reflection': '  Smaller promises held.  '})
+        self.assertEqual(response.status_code, 200)
+        closed.refresh_from_db()
+        self.assertEqual(closed.closing_reflection, 'Smaller promises held.')
+
+    def test_closing_reflection_cannot_reach_another_users_season(self):
+        ambition = Ambition.objects.create(user=self.user_b, title='Theirs')
+        theirs = Season.objects.create(
+            user=self.user_b, ambition=ambition, north_star='Not yours',
+            start_date=timezone.localdate() - timedelta(days=90), end_date=timezone.localdate() - timedelta(days=40), status='closed',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('save_closing_reflection', {'season_id': str(theirs.id), 'closing_reflection': 'Overwritten'})
+        self.assertEqual(response.status_code, 400)
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.closing_reflection, '')
+
+    def test_beginning_the_horizon_early_keeps_its_length(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        horizon = self._season(ambition, today + timedelta(days=10), today + timedelta(days=65), status='draft')
+        sailing = Project.objects.create(user=self.user_a, ambition=ambition, title='Sailing', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('begin_season', {'season_id': str(horizon.id)})
+        self.assertEqual(response.status_code, 200)
+        horizon.refresh_from_db()
+        sailing.refresh_from_db()
+        self.assertEqual(horizon.status, 'active')
+        self.assertEqual(horizon.start_date, today)
+        self.assertEqual(horizon.end_date, today + timedelta(days=55))
+        self.assertEqual(sailing.season_id, horizon.id)
+
+    def test_the_horizon_cannot_begin_while_a_season_is_under_way(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        self._season(ambition, today - timedelta(days=7), today + timedelta(days=50))
+        horizon = self._season(ambition, today + timedelta(days=60), today + timedelta(days=100), status='draft')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('begin_season', {'season_id': str(horizon.id)})
+        self.assertEqual(response.status_code, 400)
+        horizon.refresh_from_db()
+        self.assertEqual(horizon.status, 'draft')
+
+    # --- Ambitions can be archived and restored ---
+
+    def test_archive_and_restore_an_ambition(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Piano')
+        project = Project.objects.create(user=self.user_a, ambition=ambition, title='Record a piece')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('archive_ambition', {'ambition_id': str(ambition.id)})
+        self.assertEqual(response.status_code, 200)
+        ambition.refresh_from_db()
+        self.assertEqual(ambition.status, 'retired')
+        # nothing hanging from it is lost
+        self.assertTrue(Project.objects.filter(pk=project.pk, ambition=ambition).exists())
+        response = self.post_action('restore_ambition', {'ambition_id': str(ambition.id)})
+        self.assertEqual(response.status_code, 200)
+        ambition.refresh_from_db()
+        self.assertEqual(ambition.status, 'active')
+
+    def test_archiving_the_current_north_star_needs_confirming_and_ends_its_season(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        season = self._active_season(ambition)
+        project = Project.objects.create(user=self.user_a, ambition=ambition, season=season, title='Under way', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        unconfirmed = self.post_action('archive_ambition', {'ambition_id': str(ambition.id)})
+        self.assertEqual(unconfirmed.status_code, 400)
+        ambition.refresh_from_db()
+        season.refresh_from_db()
+        self.assertEqual((ambition.status, season.status), ('active', 'active'))
+        response = self.post_action('archive_ambition', {'ambition_id': str(ambition.id), 'confirm': True})
+        self.assertEqual(response.status_code, 200)
+        ambition.refresh_from_db()
+        season.refresh_from_db()
+        self.assertEqual(ambition.status, 'retired')
+        self.assertEqual(season.status, 'closed')
+        self.assertEqual(season.end_date, timezone.localdate())
+        # the work done under it stays in the record
+        self.assertTrue(Project.objects.filter(pk=project.pk, ambition=ambition, season=season).exists())
+
+    def test_archiving_an_ambition_removes_the_horizon_it_steers(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Language')
+        today = timezone.localdate()
+        horizon = self._season(ambition, today + timedelta(days=90), today + timedelta(days=120), status='draft')
+        idea = Project.objects.create(user=self.user_a, ambition=ambition, season=horizon, title='Field notebook')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('archive_ambition', {'ambition_id': str(ambition.id), 'confirm': True})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Season.objects.filter(pk=horizon.pk).exists())
+        idea.refresh_from_db()
+        self.assertIsNone(idea.season_id)
+        self.assertEqual(idea.ambition_id, ambition.id)
+
+    def test_ambition_whose_season_has_ended_can_be_archived(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        self._season(ambition, today - timedelta(days=60), today - timedelta(days=5))
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('archive_ambition', {'ambition_id': str(ambition.id)})
+        self.assertEqual(response.status_code, 200)
+
+    def test_archived_ambition_takes_no_new_projects_or_seasons(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Set aside', status='retired')
+        today = timezone.localdate()
+        self.client.login(username='v2_user_a', password='pw12345a')
+        project = self.post_action('create_project', {'ambition_id': str(ambition.id), 'title': 'Should not plot'})
+        season = self.post_action('create_season', {
+            'ambition_id': str(ambition.id), 'north_star': 'Should not sail', 'status': 'active',
+            'start_date': today.isoformat(), 'end_date': (today + timedelta(days=55)).isoformat(),
+        })
+        self.assertEqual(project.status_code, 400)
+        self.assertEqual(season.status_code, 400)
+        self.assertFalse(Project.objects.filter(title='Should not plot').exists())
+
+    def test_archive_cannot_reach_another_users_ambition(self):
+        theirs = Ambition.objects.create(user=self.user_b, title='Not yours')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('archive_ambition', {'ambition_id': str(theirs.id)})
+        self.assertEqual(response.status_code, 400)
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.status, 'active')
+
+    # --- Ending a Season early is possible, but only deliberately ---
+
+    def test_end_season_early_closes_it_today_and_keeps_its_record(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        season = self._season(ambition, today - timedelta(days=20), today + timedelta(days=40))
+        Project.objects.create(user=self.user_a, ambition=ambition, season=season, title='Half done', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        unconfirmed = self.post_action('end_season', {'season_id': str(season.id)})
+        self.assertEqual(unconfirmed.status_code, 400)
+        response = self.post_action('end_season', {'season_id': str(season.id), 'confirm': True})
+        self.assertEqual(response.status_code, 200)
+        season.refresh_from_db()
+        self.assertEqual(season.status, 'closed')
+        self.assertEqual(season.end_date, today)
+        self.assertEqual(season.completion_evidence, ['Half done: 0/0 Tasks, On Course'])
+        event = WakeEvent.objects.get(user=self.user_a, event_type='season_closed')
+        self.assertEqual(event.metadata['reason'], 'ended_early')
+        self.assertEqual(event.metadata['planned_end'], (today + timedelta(days=40)).isoformat())
+        # and its Ambition can now be archived
+        self.assertEqual(self.post_action('archive_ambition', {'ambition_id': str(ambition.id)}).status_code, 200)
+
+    def test_end_season_cannot_reach_another_users_season(self):
+        ambition = Ambition.objects.create(user=self.user_b, title='Theirs')
+        today = timezone.localdate()
+        theirs = Season.objects.create(
+            user=self.user_b, ambition=ambition, north_star='Not yours',
+            start_date=today - timedelta(days=5), end_date=today + timedelta(days=30), status='active',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('end_season', {'season_id': str(theirs.id), 'confirm': True})
+        self.assertEqual(response.status_code, 400)
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.status, 'active')
+
+    # --- One account, several devices ---
+
+    def _device(self):
+        """A separate browser: its own session cookie and CSRF token, as a real phone or laptop has."""
+        from django.test import Client
+        device = Client(enforce_csrf_checks=True)
+        self.assertTrue(device.login(username='v2_user_a', password='pw12345a'))
+        device.get(reverse('life_compass:home'))  # the page hands the browser its CSRF cookie
+        return device
+
+    def _device_post(self, device, action, data=None):
+        return device.post(
+            self.url, data=json.dumps({'action': action, 'data': data or {}}),
+            content_type='application/json', HTTP_X_CSRFTOKEN=device.cookies['csrftoken'].value,
+        )
+
+    def test_a_change_on_one_device_is_what_the_other_device_reads(self):
+        laptop, phone = self._device(), self._device()
+        self.assertNotEqual(laptop.cookies['sessionid'].value, phone.cookies['sessionid'].value)
+        self.assertEqual(self._device_post(laptop, 'create_ambition', {'title': 'Written on the laptop'}).status_code, 200)
+        on_phone = phone.get(self.url).json()['data']
+        self.assertEqual(on_phone['mode'], 'private')
+        self.assertIn('Written on the laptop', [item['title'] for item in on_phone['ambitions']])
+        # and back the other way
+        ambition_id = on_phone['ambitions'][0]['id']
+        self.assertEqual(self._device_post(phone, 'archive_ambition', {'ambition_id': ambition_id}).status_code, 200)
+        on_laptop = laptop.get(self.url).json()['data']
+        self.assertEqual(on_laptop['ambitions'][0]['status'], 'retired')
+
+    def test_signing_in_or_out_on_one_device_leaves_the_other_signed_in(self):
+        laptop = self._device()
+        phone = self._device()  # signing in on the phone must not end the laptop's session
+        self.assertEqual(self._device_post(laptop, 'create_ambition', {'title': 'Still signed in'}).status_code, 200)
+        phone.post(reverse('life_compass:logout'), HTTP_X_CSRFTOKEN=phone.cookies['csrftoken'].value)
+        self.assertEqual(phone.get(self.url).json()['data']['mode'], 'demo')
+        self.assertEqual(laptop.get(self.url).json()['data']['mode'], 'private')
+        self.assertEqual(self._device_post(laptop, 'create_ambition', {'title': 'After the phone signed out'}).status_code, 200)
+
+    def test_a_signed_out_device_cannot_save_into_the_account(self):
+        phone = self._device()
+        phone.post(reverse('life_compass:logout'), HTTP_X_CSRFTOKEN=phone.cookies['csrftoken'].value)
+        response = self._device_post(phone, 'create_ambition', {'title': 'Lost write'})
+        self.assertIn(response.status_code, (401, 403))
+        self.assertFalse(Ambition.objects.filter(title='Lost write').exists())
+
+    def test_page_links_back_to_the_portfolio_projects(self):
+        response = self.client.get(reverse('life_compass:home'))
+        self.assertContains(response, f'class="lc-site-back" href="{reverse("projects")}"')
+
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
 class LifeCompassSyncTests(TestCase):

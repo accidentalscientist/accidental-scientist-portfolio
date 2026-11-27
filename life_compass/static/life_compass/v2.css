@@ -66,7 +66,7 @@ body {
   background-image:
     linear-gradient(rgba(245, 239, 226, .8), rgba(245, 239, 226, .89)),
     radial-gradient(120% 78% at 50% 0%, color-mix(in srgb, var(--aegean) 10%, transparent), transparent 62%),
-    url("/static/life_compass/assets/bireme_landfall_athens.png");
+    url("/static/life_compass/assets/bireme_landfall_athens.webp");
   background-size: auto, auto, cover;
   background-position: center, center, center 30%;
   background-attachment: scroll, scroll, fixed;
@@ -75,7 +75,7 @@ html[data-theme="dusk"] body {
   background-image:
     linear-gradient(rgba(6, 18, 27, .62), rgba(5, 15, 24, .78)),
     radial-gradient(120% 78% at 80% -10%, color-mix(in srgb, var(--aegean) 20%, transparent), transparent 64%),
-    url("/static/life_compass/assets/bireme_following_nightsky.png");
+    url("/static/life_compass/assets/bireme_following_nightsky.webp");
   background-size: auto, auto, cover;
   background-position: center, center, center 30%;
   background-attachment: scroll, scroll, fixed;
@@ -105,10 +105,21 @@ h3 { margin-bottom: .25rem; font-size: 1.05rem; }
 }
 
 .lc-sprite, .lc-icn { display: none; }
-.bi { display: inline-flex; flex: none; line-height: 1; }
+/* The brass seals (defined once at the top of app.html). The ring is always
+   brass; the accent is terracotta by day and warms toward gold at dusk. */
+:root { --seal-ring: var(--bronze); --seal-accent: var(--terracotta); --seal-sun: color-mix(in srgb, var(--bronze) 45%, #f4d9a6); }
+html[data-theme="dusk"] { --seal-ring: #c9a86a; --seal-accent: #e08a5f; --seal-sun: #e7c584; }
+.lc-seal-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.lc-glyph { display: inline-block; flex: none; width: 1.25em; height: 1.25em; vertical-align: middle; overflow: visible; }
 .lc-brand { display: inline-flex; gap: 9px; align-items: center; width: fit-content; color: var(--navy); font-family: var(--serif); font-size: 1.2rem; text-decoration: none; }
-.lc-brand-mark { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid var(--bronze); border-radius: 50%; color: var(--navy); }
-.lc-brand-mark .bi { font-size: 15px; }
+.lc-brand-mark { width: 32px; height: 32px; color: var(--navy); transition: transform .4s ease; }
+.lc-brand:hover .lc-brand-mark, .lc-brand:focus-visible .lc-brand-mark { transform: rotate(22.5deg); }
+/* Wayfinding back to the portfolio: quiet, beside the brand, never in the hero. */
+.lc-header-start { display: inline-flex; gap: 14px; align-items: center; min-width: 0; }
+.lc-site-back { display: inline-flex; gap: 7px; align-items: center; padding-right: 14px; border-right: 1px solid color-mix(in srgb, var(--line) 80%, transparent); color: var(--muted); font-family: var(--mono); font-size: .62rem; letter-spacing: .1em; text-transform: uppercase; text-decoration: none; white-space: nowrap; }
+.lc-site-back img { width: 22px; height: 22px; object-fit: contain; transition: transform .2s ease; }
+.lc-site-back:hover, .lc-site-back:focus-visible { color: var(--navy); }
+.lc-site-back:hover img, .lc-site-back:focus-visible img { transform: rotate(-8deg); }
 .lc-primary-nav, .lc-appearance, .lc-map-nav, .lc-filter-row { display: flex; align-items: center; }
 .lc-primary-nav { gap: 8px; }
 .lc-primary-nav button, .lc-appearance button, .lc-map-nav button, .lc-filter-row button {
@@ -117,8 +128,11 @@ h3 { margin-bottom: .25rem; font-size: 1.05rem; }
   cursor: pointer;
 }
 .lc-primary-nav button { display: inline-flex; gap: 8px; align-items: center; padding: 9px 20px; border-radius: 999px; color: var(--muted); font-weight: 650; }
-.lc-primary-nav button .bi { font-size: 15px; opacity: .7; }
-.lc-primary-nav button[aria-current="page"] .bi { opacity: 1; }
+.lc-primary-nav button .lc-glyph { width: 22px; height: 22px; opacity: .78; transition: opacity .15s, transform .2s; }
+.lc-primary-nav button:hover .lc-glyph { opacity: 1; transform: translateY(-1px); }
+.lc-primary-nav button[aria-current="page"] .lc-glyph { opacity: 1; }
+/* by day the current tab is a navy pill, so its seal is lit to read against it */
+html:not([data-theme="dusk"]) .lc-primary-nav button[aria-current="page"] .lc-glyph { --seal-ring: #e7c584; --seal-accent: #f0a27a; --seal-sun: #f4d9a6; }
 .lc-primary-nav button[aria-current="page"] { color: #fff7e9; background: var(--navy); }
 .lc-header-tools { display: flex; gap: 12px; justify-content: flex-end; align-items: center; }
 .lc-header-tools form { margin: 0; }
@@ -133,9 +147,9 @@ h3 { margin-bottom: .25rem; font-size: 1.05rem; }
 .lc-shell { width: min(1640px, calc(100% - 32px)); margin: 0 auto; padding: clamp(14px, 1.5vw, 24px) 0 50px; }
 .lc-view[hidden], [data-map-view][hidden] { display: none !important; }
 .lc-page-heading, .lc-section-heading { display: flex; justify-content: space-between; gap: 28px; align-items: flex-end; margin-bottom: 16px; }
-.lc-page-heading--today { min-height: 126px; padding: 18px 24px; border: 1px solid color-mix(in srgb, var(--line) 74%, transparent); border-radius: var(--radius); background: linear-gradient(90deg, color-mix(in srgb, var(--paper-strong) 92%, transparent), color-mix(in srgb, var(--paper) 70%, transparent)), url("/static/life_compass/assets/bireme_journey.png") center 58% / cover; box-shadow: var(--shadow); }
+.lc-page-heading--today { min-height: 126px; padding: 18px 24px; border: 1px solid color-mix(in srgb, var(--line) 74%, transparent); border-radius: var(--radius); background: linear-gradient(90deg, color-mix(in srgb, var(--paper-strong) 92%, transparent), color-mix(in srgb, var(--paper) 70%, transparent)), url("/static/life_compass/assets/bireme_journey.webp") center 58% / cover; box-shadow: var(--shadow); }
 .lc-page-heading--today h1 { font-size: clamp(2rem, 3.2vw, 3.7rem); }
-html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradient(90deg, color-mix(in srgb, var(--paper-strong) 94%, transparent), color-mix(in srgb, var(--paper) 70%, transparent)), url("/static/life_compass/assets/bireme_following_nightsky.png"); }
+html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradient(90deg, color-mix(in srgb, var(--paper-strong) 94%, transparent), color-mix(in srgb, var(--paper) 70%, transparent)), url("/static/life_compass/assets/bireme_following_nightsky.webp"); }
 .lc-heading-context { display: grid; max-width: 520px; gap: 4px; padding: 14px 18px; border-left: 3px solid var(--bronze); background: color-mix(in srgb, var(--paper-strong) 80%, transparent); }
 .lc-heading-context strong { font-family: var(--serif); font-size: 1.15rem; }
 .lc-label, .lc-kicker { display: flex; align-items: center; gap: 7px; color: var(--aegean); font-family: var(--mono); font-size: .64rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
@@ -156,7 +170,7 @@ html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradi
 .lc-panel-heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 10px; }
 .lc-panel-heading h2, .lc-panel-heading p { margin-bottom: 0; }
 .lc-panel-heading h2 { display: flex; gap: 8px; align-items: center; font-size: 1.1rem; }
-.lc-panel-heading h2 .bi { font-size: .85em; color: var(--bronze); }
+.lc-panel-heading h2 .lc-glyph { font-size: .85em; color: var(--bronze); }
 .lc-guidance { margin: 10px 0 0; color: var(--muted); font-size: .77rem; }
 .lc-count { color: var(--muted); font-size: .78rem; }
 .lc-text-button, .lc-primary-button, .lc-secondary-button {
@@ -259,7 +273,7 @@ html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradi
   border-radius: var(--radius);
   color: #f6ecd9;
   background: linear-gradient(rgba(10, 16, 22, .58), rgba(10, 16, 22, .68)),
-    url("/static/life_compass/assets/star_compass.png") center 44% / cover;
+    url("/static/life_compass/assets/star_compass.webp") center 44% / cover;
   box-shadow: 0 40px 120px rgba(6, 14, 20, .6);
   overflow: hidden;
 }
@@ -309,7 +323,7 @@ html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradi
 .lc-task-row.is-holding .lc-row-sweep { animation: lc-hold var(--hold-duration, 1250ms) linear forwards; }
 .lc-task-row.is-holding { border-color: var(--terracotta); }
 .lc-task-check { position: relative; display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--paper-strong); cursor: pointer; color: #fff7ef; }
-.lc-task-check .bi { font-size: 16px; }
+.lc-task-check .lc-glyph { width: 26px; height: 26px; --seal-ring: rgba(255, 247, 239, .72); }
 .lc-task-check.lc-hold-complete { border-color: transparent; background: transparent; }
 .lc-task-check-ring { width: 20px; height: 20px; border: 2px solid color-mix(in srgb, var(--terracotta) 42%, var(--line)); border-radius: 50%; transition: border-color .15s, box-shadow .15s; }
 .lc-task-check.lc-hold-complete:hover .lc-task-check-ring { border-color: var(--terracotta); box-shadow: 0 0 0 3px color-mix(in srgb, var(--terracotta) 14%, transparent); }
@@ -409,8 +423,8 @@ html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradi
   .lc-project-row-meta { text-align: left; }
 }
 
-.lc-season-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; padding: 24px; border-radius: var(--radius); color: #fff8e8; background: linear-gradient(90deg, rgba(12, 36, 50, .96), rgba(12, 36, 50, .58)), url("/static/life_compass/assets/bireme_journey.png") center 55% / cover; box-shadow: var(--shadow); }
-html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90deg, rgba(4, 20, 32, .94), rgba(4, 20, 32, .5)), url("/static/life_compass/assets/bireme_following_nightsky.png"); }
+.lc-season-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; padding: 24px; border-radius: var(--radius); color: #fff8e8; background: linear-gradient(90deg, rgba(12, 36, 50, .96), rgba(12, 36, 50, .58)), url("/static/life_compass/assets/bireme_journey.webp") center 55% / cover; box-shadow: var(--shadow); }
+html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90deg, rgba(4, 20, 32, .94), rgba(4, 20, 32, .5)), url("/static/life_compass/assets/bireme_following_nightsky.webp"); }
 .lc-season-hero h1, .lc-season-hero h2 { color: #fff8e8; }
 .lc-season-hero h1 { max-width: 920px; font-size: clamp(1.7rem, 2.8vw, 3.15rem); }
 .lc-season-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; color: #d8e3e3; font-size: .72rem; }
@@ -546,8 +560,8 @@ html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90de
 .lc-season-project-item:last-child { border: 0; }
 .lc-drift { margin-top: 12px; padding: 11px; border-left: 3px solid var(--terracotta); color: var(--terracotta-dark); background: color-mix(in srgb, var(--terracotta) 8%, var(--paper)); font-size: .76rem; }
 
-.lc-map-hero { display: flex; justify-content: space-between; align-items: flex-end; min-height: 250px; padding: clamp(24px, 4vw, 54px); border-radius: var(--radius); color: #f8eddb; background: linear-gradient(90deg, rgba(13, 37, 51, .96), rgba(13, 37, 51, .48)), url("/static/life_compass/assets/bireme_landfall_athens.png") center 48% / cover; box-shadow: var(--shadow); }
-html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, rgba(5, 19, 30, .95), rgba(5, 19, 30, .45)), url("/static/life_compass/assets/bireme_following_nightsky.png"); }
+.lc-map-hero { display: flex; justify-content: space-between; align-items: flex-end; min-height: 250px; padding: clamp(24px, 4vw, 54px); border-radius: var(--radius); color: #f8eddb; background: linear-gradient(90deg, rgba(13, 37, 51, .96), rgba(13, 37, 51, .48)), url("/static/life_compass/assets/bireme_landfall_athens.webp") center 48% / cover; box-shadow: var(--shadow); }
+html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, rgba(5, 19, 30, .95), rgba(5, 19, 30, .45)), url("/static/life_compass/assets/bireme_following_nightsky.webp"); }
 .lc-map-hero h1 { color: #fff8e8; }
 .lc-map-hero p:not(.lc-kicker) { max-width: 720px; margin-bottom: 0; color: #e1ded3; }
 .lc-route-heading { display: flex; gap: 12px; align-items: baseline; margin-bottom: 10px; color: var(--muted); }
@@ -655,6 +669,12 @@ html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, 
 .lc-toast { position: fixed; z-index: 100; right: 22px; bottom: 22px; max-width: 380px; padding: 12px 15px; border-radius: 10px; color: #fff7ef; background: var(--navy-soft); box-shadow: var(--shadow); font-size: .8rem; }
 .lc-toast.is-error { background: var(--terracotta-dark); }
 
+/* Between laptop and tablet widths the header's three groups collide: the
+   compass mark alone carries the brand, and the badge gives way first. */
+@media (max-width: 1240px) {
+  .lc-brand span:last-child, .lc-demo-badge, .lc-private-badge { display: none; }
+}
+
 @media (max-width: 1000px) {
   .lc-header { grid-template-columns: auto 1fr auto; }
   .lc-brand span:last-child, .lc-demo-badge, .lc-private-badge { display: none; }
@@ -667,7 +687,8 @@ html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, 
 
 @media (max-width: 720px) {
   .lc-header { position: static; grid-template-columns: 1fr auto; gap: 7px; padding: 8px 12px; }
-  .lc-brand { grid-column: 1; }
+  .lc-header-start { grid-column: 1; gap: 10px; }
+  .lc-site-back { padding-right: 10px; }
   .lc-header-tools { grid-column: 2; }
   .lc-primary-nav { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
   .lc-primary-nav button { padding: 8px 4px; font-size: .78rem; }
@@ -714,14 +735,14 @@ html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, 
   border-radius: var(--radius);
   color: #f6ecd9;
   background: linear-gradient(90deg, rgba(13, 32, 43, .8) 0%, rgba(13, 32, 43, .5) 46%, rgba(13, 32, 43, .16) 100%),
-    url("/static/life_compass/assets/bireme_journey.png") center 52% / cover;
+    url("/static/life_compass/assets/bireme_journey.webp") center 52% / cover;
   box-shadow: var(--shadow);
 }
-html[data-theme="dusk"] .lc-band { background-image: linear-gradient(90deg, rgba(4, 16, 25, .82) 0%, rgba(4, 16, 25, .54) 46%, rgba(4, 16, 25, .2) 100%), url("/static/life_compass/assets/bireme_following_nightsky.png"); }
+html[data-theme="dusk"] .lc-band { background-image: linear-gradient(90deg, rgba(4, 16, 25, .82) 0%, rgba(4, 16, 25, .54) 46%, rgba(4, 16, 25, .2) 100%), url("/static/life_compass/assets/bireme_following_nightsky.webp"); }
 .lc-band--projects { background-position-y: 38%; }
 .lc-band--season { background-position-y: 60%; }
-.lc-band--map { background-image: linear-gradient(90deg, rgba(13, 32, 43, .8) 0%, rgba(13, 32, 43, .5) 46%, rgba(13, 32, 43, .16) 100%), url("/static/life_compass/assets/bireme_landfall_athens.png"); background-position-y: 46%; }
-html[data-theme="dusk"] .lc-band--map { background-image: linear-gradient(90deg, rgba(4, 16, 25, .82) 0%, rgba(4, 16, 25, .54) 46%, rgba(4, 16, 25, .2) 100%), url("/static/life_compass/assets/bireme_following_nightsky.png"); }
+.lc-band--map { background-image: linear-gradient(90deg, rgba(13, 32, 43, .8) 0%, rgba(13, 32, 43, .5) 46%, rgba(13, 32, 43, .16) 100%), url("/static/life_compass/assets/bireme_landfall_athens.webp"); background-position-y: 46%; }
+html[data-theme="dusk"] .lc-band--map { background-image: linear-gradient(90deg, rgba(4, 16, 25, .82) 0%, rgba(4, 16, 25, .54) 46%, rgba(4, 16, 25, .2) 100%), url("/static/life_compass/assets/bireme_following_nightsky.webp"); }
 /* Every hero reads the same: kicker, serif title, a row of selectors along the
    bottom of the left two thirds; the right third carries meta and actions. */
 .lc-band-body { position: relative; flex: 0 1 60%; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-bottom: 40px; text-shadow: 0 1px 12px rgba(6, 18, 26, .6); }
@@ -735,7 +756,7 @@ html[data-theme="dusk"] .lc-band--map { background-image: linear-gradient(90deg,
 .lc-band-flow { margin-top: 8px; opacity: .92; }
 .lc-band-sub { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin: 11px 0 0; color: #efe6cf; font-size: .82rem; font-weight: 600; }
 .lc-band-star { display: inline-flex; gap: 5px; align-items: center; padding: 3px 9px; border: 1px solid rgba(233, 197, 132, .55); border-radius: 999px; color: #f4d9a6; background: rgba(233, 197, 132, .12); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; font-size: .62rem; }
-.lc-band-star .bi { font-size: .8em; }
+.lc-band-star .lc-glyph { font-size: .8em; }
 button.lc-band-meta { padding: 0; border: 0; background: transparent; cursor: pointer; }
 button.lc-band-meta:hover { color: #fdf5e4; text-decoration: underline; text-underline-offset: 3px; }
 /* Lines on the artwork are type, not boxes: a gold mono kicker and one value. */
@@ -758,7 +779,7 @@ button.lc-band-meta:hover { color: #fdf5e4; text-decoration: underline; text-und
 .lc-third { display: grid; align-content: start; gap: 9px; }
 .lc-third-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); margin-bottom: 2px; }
 .lc-third-head h2 { display: flex; gap: 7px; align-items: center; margin: 0; font-size: .96rem; }
-.lc-third-head h2 .bi { font-size: .82em; color: var(--bronze); }
+.lc-third-head h2 .lc-glyph { font-size: .82em; color: var(--bronze); }
 .lc-commit-row { padding: 8px 11px; border-left: 3px solid var(--line); border-radius: 0 9px 9px 0; background: color-mix(in srgb, var(--paper-soft) 45%, transparent); }
 .lc-commit-row.is-main { border-left-color: var(--terracotta); }
 .lc-commit-row.is-health { border-left-color: var(--olive); }
@@ -1106,6 +1127,9 @@ details.lc-vic-row summary:hover .lc-vic-name { color: var(--terracotta-dark); }
 /* ---- The band's own controls: gold type and a drawn menu, never a plate ---- */
 .lc-band-action { align-self: flex-start; padding: 7px 16px; border: 1px solid rgba(231, 197, 132, .6); border-radius: 999px; color: #f4d9a6; background: rgba(9, 20, 28, .3); font-family: var(--mono); font-size: .6rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
 .lc-band-action:hover { color: #14212b; border-color: #e7c584; background: #e7c584; }
+/* A deliberate but quiet exit: never as loud as the work it interrupts. */
+.lc-band-quiet { align-self: flex-start; padding: 2px 0; border: 0; border-bottom: 1px dotted rgba(244, 217, 166, .45); color: rgba(244, 217, 166, .78); background: transparent; font-family: var(--mono); font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+.lc-band-quiet:hover, .lc-band-quiet:focus-visible { color: #f4d9a6; border-bottom-style: solid; }
 .lc-season-menu { position: relative; display: grid; gap: 2px; }
 .lc-season-menu-button { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; width: 100%; padding: 2px 0 5px; border: 0; border-bottom: 1px solid rgba(231, 197, 132, .45); background: transparent; color: #fdf5e4; font-family: var(--serif); font-size: 1.05rem; font-weight: 600; text-align: left; cursor: pointer; text-shadow: 0 1px 10px rgba(6, 18, 26, .7); transition: border-color .15s; }
 .lc-season-menu-button::after { content: ""; flex: none; width: 7px; height: 7px; margin-bottom: 4px; border-right: 1.5px solid #e7c584; border-bottom: 1.5px solid #e7c584; transform: rotate(45deg); transition: transform .15s; }
@@ -1168,6 +1192,17 @@ details.lc-vic-row summary:hover .lc-vic-name { color: var(--terracotta-dark); }
 .lc-detail-task-body .lc-record-prose { font-size: .86rem; }
 
 /* ---- Deleting an Ambition: behind a disclosure, refused while anything depends on it ---- */
+/* Archived Ambitions: a quiet shelf under the grid, and the control inside the detail dialog. */
+.lc-ambition-archive { grid-column: 1 / -1; margin-top: 6px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.lc-ambition-archive summary { width: fit-content; font-family: var(--mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+.lc-ambition-archive summary:hover, .lc-ambition-archive[open] summary { color: var(--navy); }
+.lc-ambition-archive ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.lc-ambition-archive-row { display: grid; gap: 2px; width: 100%; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); background: transparent; text-align: left; cursor: pointer; }
+.lc-ambition-archive-row strong { color: var(--navy); font-family: var(--serif); font-weight: 600; }
+.lc-ambition-archive-row small { font-family: var(--mono); font-size: .58rem; letter-spacing: .08em; text-transform: uppercase; }
+.lc-ambition-archive-row:hover { border-style: solid; border-color: var(--bronze); }
+.lc-amb-archive { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.lc-amb-archive .lc-guidance { flex: 1 1 260px; margin: 0; }
 .lc-danger-zone { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .lc-danger-zone summary { width: fit-content; font-family: var(--mono); font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
 .lc-danger-zone summary:hover, .lc-danger-zone[open] summary { color: var(--terracotta-dark); }

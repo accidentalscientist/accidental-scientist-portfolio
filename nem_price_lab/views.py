@@ -1,6 +1,7 @@
 import bisect
 from datetime import timedelta
 
+from django.core.cache import cache
 from django.db.models import Avg, Count, Max, Min, Q
 from django.db.models.functions import TruncDate
 from django.shortcuts import render
@@ -24,6 +25,8 @@ DAYS_RECENT = 7
 # rather than leaving the reader to time it. Shared across the NEM suite so
 # every auto-cycling dashboard rotates at the same pace.
 CYCLE_SECONDS = 12
+
+PAYLOAD_CACHE_SECONDS = 6 * 60 * 60
 
 MODEL_COLORS = {
     fc.SEASONAL_NAIVE: '#b84a1a',     # terracotta: the baseline to beat
@@ -405,19 +408,23 @@ def _beta_payload(region, origin):
     }
 
 
-def lab(request):
-    regions = services.available_regions()
+def _data_version():
+    """A fingerprint of everything the page is built from.
 
-    if not regions:
-        return render(request, 'nem_price_lab/lab.html', {
-            'has_data': False,
-            'region_order': [],
-            'region_pills': [],
-            'regions_json': {},
-            'default_region': '',
-            'auto_cycle': False,
-        })
+    New prices add RegionPrice rows and a forecast run adds ForecastRun rows,
+    so the newest row of each changes whenever the page's content can. It is
+    four cheap index lookups, against the hundreds of queries the page
+    itself needs.
+    """
+    prices = RegionPrice.objects.aggregate(last_id=Max('id'), last_interval=Max('interval_end'))
+    runs = ForecastRun.objects.aggregate(last_id=Max('id'), count=Count('id'))
+    return '{}:{}:{}:{}'.format(
+        prices['last_id'], prices['last_interval'].isoformat() if prices['last_interval'] else '',
+        runs['last_id'], runs['count'],
+    )
 
+
+def _build_payload(regions):
     payload = {}
     for region in regions:
         latest = services.latest_interval(region)
@@ -437,6 +444,31 @@ def lab(request):
             'models': _model_cards(region, performance),
             'betas': _beta_payload(region, origin) if origin else None,
         }
+    return payload
+
+
+def lab(request):
+    regions = services.available_regions()
+
+    if not regions:
+        return render(request, 'nem_price_lab/lab.html', {
+            'has_data': False,
+            'region_order': [],
+            'region_pills': [],
+            'regions_json': {},
+            'default_region': '',
+            'auto_cycle': False,
+        })
+
+    # Building the six regions' charts takes several seconds and the data only
+    # changes when prices or a forecast run arrive, so the built payload is
+    # kept until the data fingerprint moves. The time limit is only a backstop
+    # for a correction that rewrites old rows in place.
+    cache_key = f'nem_price_lab:payload:{_data_version()}:{",".join(regions)}'
+    payload = cache.get(cache_key)
+    if payload is None:
+        payload = _build_payload(regions)
+        cache.set(cache_key, payload, PAYLOAD_CACHE_SECONDS)
 
     # The market-wide view is the default, matching the fuel-mix dashboard.
     # An explicit ?region= pins that region and suppresses the auto-cycle.

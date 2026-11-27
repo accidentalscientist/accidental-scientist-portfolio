@@ -1766,7 +1766,13 @@ def constraint_history(days=180, end=None):
     returned. Rendering 53 rows of unbroken green to surface two amber ones
     buries the signal in its own background.
     """
-    end = end or (timezone.localdate() + timedelta(days=3))
+    # Anchored to the newest published outlook day, as the rest of the page is
+    # anchored to the newest gas day, rather than to the wall clock: a stalled
+    # refresh should leave an older strip on screen, not an empty one.
+    end = end or (
+        LinepackAdequacy.objects.aggregate(latest=Max('gas_date'))['latest']
+        or (timezone.localdate() + timedelta(days=3))
+    )
     start = end - timedelta(days=days - 1)
 
     flags = (LinepackAdequacy.objects

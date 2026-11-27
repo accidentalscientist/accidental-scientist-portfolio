@@ -852,6 +852,18 @@ body.sp-focus.sp-cursor-idle .stillpoint__ring {
   gap: 0.2rem;
 }
 
+/* A sit kept on this device until the server has it: quiet, but never silent. */
+.stillpoint__notice {
+  max-width: 30rem;
+  margin: var(--sp-space-md) auto 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.stillpoint__notice[hidden] { display: none; }
+.stillpoint__notice a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
 /* The numeral and the day-circles are visually very different heights, so
    each stat's "value" row reserves the same height and centres its content
    within it — otherwise the two stats read as misaligned with each other.

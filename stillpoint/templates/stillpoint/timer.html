@@ -3,6 +3,8 @@
 
 {% block title %}StillPoint, Accidental Scientist{% endblock %}
 {% block meta_description %}StillPoint, a quiet meditation timer. Sit in silence or be guided.{% endblock %}
+{% block og_title %}StillPoint: a quiet meditation timer{% endblock %}
+{% block og_description %}StillPoint, a quiet meditation timer. Sit in silence or be guided.{% endblock %}
 
 {% block content %}
 <div class="stillpoint">
@@ -107,6 +109,7 @@
       <span>last 3 days</span>
     </div>
   </div>
+  <p class="stillpoint__notice" id="sp-notice" role="status" aria-live="polite" hidden></p>
 
 </div>
 
@@ -116,6 +119,7 @@
   window.STILLPOINT_CSRF_TOKEN = "{{ csrf_token }}";
   window.STILLPOINT_SESSIONS_URL = "{% url 'stillpoint:sessions' %}";
   window.STILLPOINT_HOME_URL = "{% url 'home' %}";
+  window.STILLPOINT_LOGIN_URL = "{% url 'life_compass:login' %}";
   window.STILLPOINT_BELL_URL = "{% static 'stillpoint/audio/tibetan-bowl_1.mp3' %}";
   window.STILLPOINT_INTERVAL_BELL_URLS = [
     "{% static 'stillpoint/audio/tibetan-bowl_2.mp3' %}",
@@ -123,5 +127,5 @@
     "{% static 'stillpoint/audio/tibetan-bowl_4.mp3' %}"
   ];
 </script>
-<script src="{% static 'stillpoint/js/timer.js' %}?v=17"></script>
+<script src="{% static 'stillpoint/js/timer.js' %}?v=18"></script>
 {% endblock %}

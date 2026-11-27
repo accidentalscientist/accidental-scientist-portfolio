@@ -710,6 +710,29 @@ class LabViewTests(TestCase):
         from .views import DAYS_HISTORY
         self.assertEqual(DAYS_HISTORY, 90)
 
+    def test_the_built_page_is_reused_until_new_data_arrives(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from . import views
+        cache.clear()
+        origin = nem(2026, 8, 2)
+        _seed_two_regions(origin)
+
+        with mock.patch.object(views, '_build_payload', wraps=views._build_payload) as build:
+            first = self.client.get(reverse('nem_price_lab:lab'))
+            second = self.client.get(reverse('nem_price_lab:lab'), {'region': 'VIC1'})
+            self.assertEqual(build.call_count, 1)  # the second visit, even pinned, reuses it
+            self.assertEqual(first.context['regions_json'], second.context['regions_json'])
+
+            # a new half hour of prices must show, not a stale copy
+            services.upsert_prices([{
+                'region': 'NSW1', 'interval_end': origin + timedelta(minutes=30),
+                'rrp': 999.0, 'total_demand': 8000.0,
+            }])
+            third = self.client.get(reverse('nem_price_lab:lab'))
+            self.assertEqual(build.call_count, 2)
+            self.assertEqual(third.context['regions_json']['NSW1']['stats']['high'], 999.0)
+
 
 def _seed_two_regions(origin):
     """A week of settled data in two regions with different demand weights."""

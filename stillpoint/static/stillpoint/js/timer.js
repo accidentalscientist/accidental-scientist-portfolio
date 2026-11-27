@@ -291,7 +291,7 @@ document.addEventListener('DOMContentLoaded', function () {
   let serverSessionDates = null;
   function fetchServerSessions() {
     if (!window.STILLPOINT_AUTHENTICATED || !window.STILLPOINT_SESSIONS_URL) return;
-    fetch(window.STILLPOINT_SESSIONS_URL, { credentials: 'same-origin' })
+    fetch(window.STILLPOINT_SESSIONS_URL, { credentials: 'same-origin', cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (!data || !Array.isArray(data.sessions)) return;
@@ -300,36 +300,128 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(() => {});
   }
-  function postSessionToServer(durationSeconds, sessionMode) {
-    if (!window.STILLPOINT_AUTHENTICATED || !window.STILLPOINT_SESSIONS_URL) return;
-    const body = {
-      completedAt: new Date().toISOString(),
-      durationSeconds: Math.round(durationSeconds),
-      mode: sessionMode
-    };
-    if (sessionMode === 'student') {
-      const guidedId = currentGuidedSessionId();
-      if (guidedId) body.guidedSessionId = guidedId;
-    }
-    fetch(window.STILLPOINT_SESSIONS_URL, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': window.STILLPOINT_CSRF_TOKEN },
-      keepalive: true,
-      body: JSON.stringify(body)
-    }).then(fetchServerSessions).catch(() => {});
+
+  // ── Saving a signed-in session reliably ──
+  // A phone is where saves used to vanish: a sign-in that had quietly
+  // expired, a reply lost on a weak signal, or a page the browser reloaded.
+  // So a finished sit goes into a small outbox on this device first, and
+  // leaves it only once the server confirms it. Anything still in the
+  // outbox is retried on load, on return to the tab, and when the
+  // connection comes back. The server ignores a repeat of the same sit.
+  const OUTBOX_KEY = 'stillpoint.pending';
+  const noticeEl = $('sp-notice');
+  function readJson(key, fallback) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || 'null');
+      return value == null ? fallback : value;
+    } catch (e) { return fallback; }
   }
-  function recordSession(durationSeconds, sessionMode) {
+  function writeJson(key, value) {
+    try {
+      if (value == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) { /* storage unavailable (private mode): nothing to keep */ }
+  }
+  function loadOutbox() {
+    const list = readJson(OUTBOX_KEY, []);
+    return Array.isArray(list) ? list : [];
+  }
+  // Read the CSRF token from its cookie at send time, not from the page: if
+  // you signed in again in another tab, the token baked into this page has
+  // been replaced and would be refused.
+  function csrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : window.STILLPOINT_CSRF_TOKEN;
+  }
+  function setNotice(html) {
+    if (!noticeEl) return;
+    noticeEl.innerHTML = html || '';
+    noticeEl.hidden = !html;
+  }
+  function describeOutbox(signedOut) {
+    const waiting = loadOutbox().length;
+    if (!waiting) { setNotice(''); return; }
+    const what = waiting === 1 ? 'One session is' : waiting + ' sessions are';
+    if (signedOut || !window.STILLPOINT_AUTHENTICATED) {
+      const login = (window.STILLPOINT_LOGIN_URL || '/life-compass/login/') + '?next=' + encodeURIComponent(location.pathname);
+      setNotice(what + ' kept on this device but not saved yet: you have been signed out here. <a href="' + login + '">Log in</a> and it will save itself.');
+    } else {
+      setNotice(what + ' kept on this device and will save as soon as the connection allows.');
+    }
+  }
+  let flushing = false;
+  async function flushOutbox() {
+    if (flushing || !window.STILLPOINT_SESSIONS_URL) return;
+    if (!window.STILLPOINT_AUTHENTICATED) { describeOutbox(true); return; }
+    let outbox = loadOutbox();
+    if (!outbox.length) { setNotice(''); fetchServerSessions(); return; }
+    flushing = true;
+    let signedOut = false;
+    for (const entry of outbox.slice()) {
+      let response;
+      try {
+        response = await fetch(window.STILLPOINT_SESSIONS_URL, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+          keepalive: true,
+          body: JSON.stringify(entry)
+        });
+      } catch (e) { break; } // offline: keep everything for the next try
+      if (response.ok || response.status === 400) {
+        // saved, or malformed and never going to be: either way it leaves
+        outbox = loadOutbox().filter(item => item.completedAt !== entry.completedAt);
+        writeJson(OUTBOX_KEY, outbox.length ? outbox : null);
+      } else if (response.status === 401 || response.status === 403) {
+        signedOut = true;
+        break;
+      } else {
+        break; // the server is having a moment: try again later
+      }
+    }
+    flushing = false;
+    describeOutbox(signedOut);
+    fetchServerSessions();
+  }
+  function recordSession(durationSeconds, sessionMode, completedAt, guidedSessionId) {
+    const when = completedAt || new Date();
     if (window.STILLPOINT_AUTHENTICATED) {
-      // Database-only for signed-in users — never touches localStorage.
-      postSessionToServer(durationSeconds, sessionMode);
+      // Signed in: the database is the record; the outbox only holds a sit
+      // until the database has it.
+      const entry = {
+        completedAt: when.toISOString(),
+        durationSeconds: Math.round(durationSeconds),
+        mode: sessionMode
+      };
+      const guidedId = sessionMode === 'student' ? (guidedSessionId || currentGuidedSessionId()) : null;
+      if (guidedId) entry.guidedSessionId = guidedId;
+      writeJson(OUTBOX_KEY, loadOutbox().concat([entry]));
+      flushOutbox();
     } else {
       const sessions = loadSessions();
-      sessions.push({ date: isoDateFor(new Date()) });
-      localStorage.setItem('stillpoint.sessions', JSON.stringify(sessions));
+      sessions.push({ date: isoDateFor(when) });
+      writeJson('stillpoint.sessions', sessions);
     }
     renderStats();
   }
+
+  // ── A sit that outlives its page ──
+  // Locking a phone or switching apps can let the browser throw the page
+  // away mid-sit. The running Master session is kept on this device, so the
+  // next visit either picks the countdown back up or, if the bell time has
+  // already passed, records the sit that was completed. Closing or leaving
+  // the page on purpose mid-sit is treated as ending early, as before.
+  const ACTIVE_KEY = 'stillpoint.active';
+  const RECOVER_WITHIN_MS = 12 * 60 * 60 * 1000;
+  function saveActive() {
+    if (mode !== 'master') return; // guided audio stops with its page, so there is nothing to recover
+    writeJson(ACTIVE_KEY, { mode: 'master', endAt: endAt, durationSec: durationSec });
+  }
+  function clearActive() { writeJson(ACTIVE_KEY, null); }
+  window.addEventListener('pagehide', event => {
+    // persisted: the page is only being suspended (back/forward cache), so the sit continues
+    if (running && !event.persisted) clearActive();
+  });
   // A quieter alternative to a numeric streak: the last two days trail to
   // the left, today is the rightmost dot with nothing after it — filled in
   // if a session happened that day.
@@ -339,8 +431,10 @@ document.addEventListener('DOMContentLoaded', function () {
     // Signed-in: server data only, even mid-load (empty, not localStorage,
     // while the fetch is in flight) — a logged-in user's stats must never
     // be able to show local-only numbers.
+    // A sit still in the outbox counts straight away: it happened, and it is
+    // on its way to the server.
     const dates = window.STILLPOINT_AUTHENTICATED
-      ? (serverSessionDates || [])
+      ? (serverSessionDates || []).concat(loadOutbox().map(entry => isoDateFor(new Date(entry.completedAt))))
       : loadSessions().map(s => s.date);
     statSessions.textContent = dates.length;
     if (!recentDaysEl) return;
@@ -354,7 +448,12 @@ document.addEventListener('DOMContentLoaded', function () {
       el.classList.toggle('is-today', offset === 0);
     });
   }
-  fetchServerSessions();
+  flushOutbox(); // saves anything left from before, then loads the count
+  window.addEventListener('online', flushOutbox);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    flushOutbox(); // also refreshes the count, so a sit on another device shows up here
+  });
 
   // ── Rendering ──
   function fmt(sec) {
@@ -442,15 +541,22 @@ document.addEventListener('DOMContentLoaded', function () {
     rafId = requestAnimationFrame(tick);
   }
   function startMaster() {
-    running = true;
     endAt = Date.now() + remaining * 1000;
     chime();
+    enterFullscreenIfDesktop();
+    runMaster();
+    saveActive();
+  }
+  // The running state shared by a fresh start and a sit picked back up
+  // after the page was reloaded (which gets no opening bell and no
+  // fullscreen, since neither can happen without a tap).
+  function runMaster() {
+    running = true;
     ring.classList.add('is-breathing');
     setPhase('Breathe');
     setPillLabel('End early');
     ring.setAttribute('aria-label', 'End meditation early');
     document.body.classList.add('sp-focus');
-    enterFullscreenIfDesktop();
     startCursorAutoHide();
     rafId = requestAnimationFrame(tick);
     scheduleCompletionCheck();
@@ -458,6 +564,7 @@ document.addEventListener('DOMContentLoaded', function () {
     acquireWakeLock();
   }
   function finish() {
+    clearActive();
     running = false;
     armed = false;
     clearTimeout(armTimer);
@@ -476,7 +583,8 @@ document.addEventListener('DOMContentLoaded', function () {
     setQuote(randomQuote());
     setPillLabel('Return home');
     ring.setAttribute('aria-label', 'Return home');
-    recordSession(durationSec, 'master');
+    // dated to when the bell was due, even if the page only noticed later
+    recordSession(durationSec, 'master', new Date(Math.min(endAt, Date.now())));
   }
   function endMasterEarly() {
     cancelAnimationFrame(rafId);
@@ -552,6 +660,7 @@ document.addEventListener('DOMContentLoaded', function () {
     ring.setAttribute('aria-label', 'End meditation early');
   }
   function endEarlyCommon() {
+    clearActive();
     running = false;
     armed = false;
     clearTimeout(armTimer);
@@ -588,6 +697,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // ── Shared idle state ── used for mode switches and before a fresh start
   function goIdle() {
+    clearActive();
     running = false;
     armed = false;
     cancelAnimationFrame(rafId);
@@ -709,6 +819,30 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
+  // Pick up a Master sit the browser discarded mid-way (see ACTIVE_KEY above).
+  function recoverActive() {
+    const saved = readJson(ACTIVE_KEY, null);
+    if (!saved || saved.mode !== 'master' || !saved.endAt || !saved.durationSec) return;
+    const now = Date.now();
+    if (now < saved.endAt) {
+      durationSec = saved.durationSec;
+      endAt = saved.endAt;
+      remaining = (endAt - now) / 1000;
+      const mark = calibrationEl && calibrationEl.querySelector('.sp-calmark[data-min="' + Math.round(durationSec / 60) + '"]');
+      if (mark) mark.click(); // keeps the dial in step; harmless while not yet running
+      durationSec = saved.durationSec;
+      remaining = (endAt - now) / 1000;
+      renderTime();
+      runMaster();
+      return;
+    }
+    clearActive();
+    if (now - saved.endAt > RECOVER_WITHIN_MS) return; // too long ago to be sure it was sat
+    recordSession(saved.durationSec, 'master', new Date(saved.endAt));
+    setPhase('Your last sit finished while this page was closed. It has been recorded.');
+  }
+
   renderTime();
   renderStats();
+  recoverActive();
 });

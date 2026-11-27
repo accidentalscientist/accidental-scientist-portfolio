@@ -144,22 +144,48 @@ proxy_set_header X-Forwarded-Proto $scheme;
 
 Set `SITE_URL` in `.env` only if the public origin ever changes; it defaults to `https://accidentalscientist.net`. Canonical links, `og:url`, `robots.txt` and the sitemap all use it.
 
-Serve one hostname. Redirect `www` to the apex in its own server block, and remove `www.accidentalscientist.net` from the main block's `server_name`:
+Serve one hostname. Since 27 November 2026 the site file `/etc/nginx/sites-available/accidental-scientist` (enabled by symlink) has three server blocks:
 
-```nginx
-server {
-    listen 80;
-    listen 443 ssl;
-    server_name www.accidentalscientist.net;
-    ssl_certificate     /etc/letsencrypt/live/accidentalscientist.net/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/accidentalscientist.net/privkey.pem;
-    return 301 https://accidentalscientist.net$request_uri;
-}
+1. **The site** (`listen 443 ssl`, `server_name accidentalscientist.net` only) with the Certbot certificate lines, `proxy_pass` to `/var/www/accidental-site/run/gunicorn.sock`, and these cache rules:
+
+   ```nginx
+   location = /favicon.ico { alias /var/www/accidental-site/staticfiles/images/favicon.ico; expires 1d; }
+   # Compressor bundles carry a content hash in their name, so they never change in place.
+   location /static/CACHE/ {
+       alias /var/www/accidental-site/staticfiles/CACHE/;
+       add_header Cache-Control "public, max-age=31536000, immutable";
+   }
+   location /static/ { alias /var/www/accidental-site/staticfiles/; expires 1d; }
+   location /media/  { root /home/thibault/accidental-scientist-portfolio; expires 1d; }
+   ```
+
+   Only the compressor's hashed bundles may be cached long. Every other static file keeps its name across releases, so a one-day lifetime is the longest a returning visitor can see an old copy; app assets with a `?v=` buster change name immediately.
+2. **`www` on 443**, with the same four certificate lines, returning `301 https://accidentalscientist.net$request_uri`. The certificate already covers `www`.
+3. **Port 80** (Certbot's block), redirecting both names to `https://accidentalscientist.net`.
+
+`/etc/nginx/nginx.conf` has `server_tokens off;` and, in the `gzip` section, `gzip_vary on`, `gzip_proxied any`, `gzip_comp_level 6` and `gzip_types` uncommented with `image/svg+xml` added. Before that, only HTML was compressed and the main stylesheet bundle went out at 115 KB instead of 20 KB. The pre-change copies of both files are in `~/nginx-backup-20261127/` on the server.
+
+After any nginx change, run `sudo nginx -t && sudo systemctl reload nginx`, then check from outside:
+
+```bash
+curl -s -o /dev/null -w "%{http_code} -> %{redirect_url}\n" https://www.accidentalscientist.net/nem/   # 301 to the apex
+curl -sI -H 'Accept-Encoding: gzip' https://accidentalscientist.net/static/css/base.css | grep -iE 'content-encoding|cache-control|server'
 ```
 
-Match the certificate paths to the main block, run `sudo nginx -t`, then `sudo systemctl reload nginx`. `curl -s -o /dev/null -w "%{http_code} -> %{redirect_url}\n" https://www.accidentalscientist.net/nem/` must return `301` to the apex.
+HSTS is set in Django, not nginx: `SECURE_HSTS_SECONDS=86400` in the server `.env` since 27 November 2026 (with `includeSubDomains`, the settings default). Raise it to `31536000` once a week has passed without an HTTPS problem, then restart Gunicorn. Leave `SECURE_HSTS_PRELOAD` off unless you intend to submit the domain to the browser preload list, which is hard to undo. Review `SECURE_SSL_REDIRECT` (nginx already redirects to HTTPS), SSH policy, firewall, `fail2ban`, and admin protection through a lockout-safe procedure.
 
-Review `SECURE_SSL_REDIRECT`, HSTS, secure cookies, SSH policy, firewall, `fail2ban`, and admin protection through a lockout-safe procedure. Do not enable HSTS until HTTPS and proxy handling are verified.
+### Operating-system updates
+
+Run them at a quiet time, with a fresh database dump first (§2.3), and keep local configuration files rather than letting a package overwrite them:
+
+```bash
+sudo apt update && apt list --upgradable
+sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y > ~/apt-upgrade-$(date +%Y%m%d).log 2>&1; echo "exit: $?"
+systemctl is-enabled nginx gunicorn postgresql nem-suite-refresh.timer   # all must say enabled
+sudo reboot
+```
+
+After the restart, confirm `/var/run/reboot-required` is gone, the three services are `active`, `systemctl list-timers nem-suite-refresh.timer` shows the next Monday 09:00 Sydney run (Sunday 22:00 or 23:00 UTC), and `swapon --show` lists the swap file. Last done 27 November 2026 (82 packages, about a minute offline). A release upgrade (`do-release-upgrade`, for example to Ubuntu 26.04) is a separate, planned job and not part of routine updates.
 
 ## 2.2 Contact mail topology and recovery
 

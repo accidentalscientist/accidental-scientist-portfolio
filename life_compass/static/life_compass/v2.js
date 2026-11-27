@@ -21,7 +21,8 @@ let seasonTab = "dashboard"; // "dashboard" | "victory"
 const qs = (selector, root = document) => root.querySelector(selector);
 const qsa = (selector, root = document) => [...root.querySelectorAll(selector)];
 const esc = (value = "") => String(value).replace(/[&<>'"]/g, character => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"}[character]));
-const icon = name => `<i class="bi bi-${name}" aria-hidden="true"></i>`;
+// one of the drawn brass seals defined at the top of app.html
+const icon = name => `<svg class="lc-glyph" aria-hidden="true"><use href="#lc-seal-${name}"/></svg>`;
 const todayIso = () => new Intl.DateTimeFormat("en-CA", {timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date());
 const parseDate = value => value ? new Date(`${value}T12:00:00`) : null;
 const dateIso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -37,6 +38,9 @@ const ambitionById = id => state.ambitions.find(ambition => ambition.id === id);
 const tasksForProject = id => state.tasks.filter(task => task.project_id === id);
 const completedTasksForProject = id => tasksForProject(id).filter(task => task.completed_at);
 const activeSeason = () => state.seasons.find(season => season.status === "active") || null;
+// The Season most recently ended: what the Season view reads between crossings.
+const lastClosedSeason = () => [...state.seasons].filter(season => season.status === "closed").sort((a, b) => b.end_date.localeCompare(a.end_date))[0] || null;
+const isArchived = ambition => ambition?.status === "retired";
 const projectLabel = id => projectById(id)?.title || "Unassigned Project";
 
 function showToast(message, error = false) {
@@ -135,7 +139,31 @@ async function loadState(resetDemo = false) {
   }
   applyAppearance(localStorage.getItem(appearanceStorageKey) || state.profile.appearance || "auto", false);
   currentProjectSeason = activeSeason()?.id || "all";
+  lastLoadedAt = Date.now();
   renderAll();
+}
+
+// A tab left open on another device shows what was true when it loaded. When it
+// comes back into view, read the server again so a phone and a laptop agree.
+let lastLoadedAt = 0;
+const STALE_AFTER_MS = 30000;
+async function refreshIfStale() {
+  if (!state || state.mode !== "private" || document.visibilityState !== "visible") return;
+  if (Date.now() - lastLoadedAt < STALE_AFTER_MS) return;
+  // never pull the page out from under something being written
+  if (qs("dialog[open]") || editingProjectRecord) return;
+  try {
+    const response = await fetch(apiUrl, {headers: {Accept: "application/json"}});
+    if (!response.ok) return;
+    const fresh = (await response.json()).data;
+    if (fresh.mode !== "private") {
+      showToast("You have been signed out on this device. Sign in again to keep saving.", true);
+      return;
+    }
+    state = fresh;
+    lastLoadedAt = Date.now();
+    renderAll();
+  } catch { /* offline: keep what is on screen */ }
 }
 
 async function act(action, data = {}) {
@@ -150,9 +178,14 @@ async function act(action, data = {}) {
     headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken, Accept: "application/json"},
     body: JSON.stringify({action, data}),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "The change could not be saved.");
+  // a refused session answers with an HTML page, not JSON
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new Error("You have been signed out on this device. Sign in again, then repeat the change.");
+    throw new Error(result.error || "The change could not be saved.");
+  }
   state = result.data;
+  lastLoadedAt = Date.now();
   renderAll();
 }
 
@@ -168,13 +201,43 @@ function applyDemoAction(action, data) {
     if (state.projects.some(project => project.ambition_id === ambition.id)) throw new Error("This Ambition still carries Projects. It can only be deleted once it carries none.");
     state.ambitions = state.ambitions.filter(item => item.id !== ambition.id);
   }
+  if (action === "archive_ambition" || action === "restore_ambition") {
+    const ambition = ambitionById(data.ambition_id);
+    if (!ambition) throw new Error("That Ambition could not be found.");
+    if (action === "archive_ambition") {
+      state.seasons.filter(season => season.ambition_id === ambition.id && season.status === "active").forEach(season => applyDemoAction("end_season", {season_id: season.id, confirm: true}));
+      const plotted = new Set(state.seasons.filter(season => season.ambition_id === ambition.id && season.status === "draft").map(season => season.id));
+      state.seasons = state.seasons.filter(season => !plotted.has(season.id));
+      state.projects.forEach(project => { if (plotted.has(project.season_id)) project.season_id = null; });
+    }
+    ambition.status = action === "archive_ambition" ? "retired" : "active";
+  }
+  if (action === "end_season") {
+    const season = seasonById(data.season_id);
+    if (!season || season.status !== "active") throw new Error("Only the Season under way can be ended.");
+    season.end_date = todayIso() > season.start_date ? todayIso() : season.start_date;
+    season.status = "closed";
+    state.wake.unshift({id: crypto.randomUUID(), event_type: "season_closed", occurred_at: now, title: season.name || `Season ${season.sequence}`, project_id: null, metadata: {season_id: season.id, reason: "ended_early"}});
+  }
+  if (action === "save_closing_reflection") {
+    const season = seasonById(data.season_id);
+    if (!season || season.status !== "closed") throw new Error("A closing reflection belongs to a Season that has ended.");
+    season.closing_reflection = (data.closing_reflection || "").trim();
+  }
+  if (action === "begin_season") {
+    const season = seasonById(data.season_id);
+    if (!season || season.status !== "draft") throw new Error("Only the plotted Horizon can be begun.");
+    if (activeSeason()) throw new Error("Close the current Season formally before beginning another one.");
+    season.status = "active";
+    state.projects.forEach(project => { if (project.state === "on_course" && (!project.season_id || seasonById(project.season_id)?.status === "closed")) project.season_id = season.id; });
+  }
   if (action === "create_season") {
     if (data.status === "active" && state.seasons.some(season => season.status === "active")) throw new Error("Close the current Season formally before beginning another one.");
     if (data.status === "draft" && state.seasons.some(season => season.status === "draft")) throw new Error("A Horizon is already plotted. One next Season is enough.");
     const season = {id: crypto.randomUUID(), sequence: state.seasons.length + 1, ambition_title: ambitionById(data.ambition_id)?.title || "", closing_reflection: "", completion_evidence: [], ...data};
     state.seasons.push(season);
-    // beginning a crossing takes aboard the Projects already On Course
-    if (season.status === "active") state.projects.forEach(project => { if (project.state === "on_course" && !project.season_id) project.season_id = season.id; });
+    // beginning a crossing takes aboard the Projects already On Course, including any left unfinished by a closed Season
+    if (season.status === "active") state.projects.forEach(project => { if (project.state === "on_course" && (!project.season_id || seasonById(project.season_id)?.status === "closed")) project.season_id = season.id; });
   }
   if (action === "create_project") {
     const season = seasonById(data.season_id);
@@ -354,10 +417,12 @@ function renderWeekPrompt() {
 
 function renderToday() {
   const season = activeSeason();
+  const ended = season ? null : lastClosedSeason();
   qs("[data-today-context]").textContent = season
     ? `North Star · Season ${season.sequence}${season.name ? " — " + season.name : ""}`
-    : "North Star";
-  qs("[data-today-north-star]").textContent = season?.north_star || "Plot a Season from the Map to set a North Star.";
+    : ended ? `Between Seasons · Season ${ended.sequence} ended ${fmtDate(ended.end_date, {day: "numeric", month: "short"})}` : "North Star";
+  qs("[data-today-north-star]").textContent = season?.north_star
+    || (ended ? "The last crossing is recorded. Open the Season to reflect on it and begin the next." : "Plot a Season from the Map to set a North Star.");
   const dateEl = qs("[data-today-date]");
   if (dateEl) dateEl.textContent = new Intl.DateTimeFormat("en-AU", {timeZone: "Australia/Sydney", weekday: "long", day: "numeric", month: "long"}).format(new Date());
   renderWeekPrompt();
@@ -605,7 +670,7 @@ function renderTodayTasks() {
     watchButton.textContent = state.active_watch ? "Watch underway" : "Focus Watch";
     watchButton.classList.toggle("is-underway", Boolean(state.active_watch));
   }
-  target.innerHTML = tasks.map(task => `<div class="lc-task-row ${task.completed_at ? "is-done" : ""}"><i class="lc-row-sweep" aria-hidden="true"></i>${task.completed_at ? `<span class="lc-task-check is-checked">${icon("check-lg")}</span>` : `<button type="button" class="lc-task-check lc-hold-complete" data-complete-task="${task.id}" aria-label="Hold to complete ${esc(task.title)}"><span class="lc-task-check-ring"></span></button>`}<div><span class="lc-task-title">${esc(task.title)}</span><span class="lc-task-project">${esc(projectLabel(task.project_id))}</span></div>${task.completed_at ? `<span class="lc-task-project">In the Wake · ${fmtTime(task.completed_at)}</span>` : `<span class="lc-task-actions"><span class="lc-task-hint">hold to cross</span><button type="button" class="lc-task-watch" data-start-task-watch="${task.id}">Watch</button></span>`}</div>`).join("");
+  target.innerHTML = tasks.map(task => `<div class="lc-task-row ${task.completed_at ? "is-done" : ""}"><i class="lc-row-sweep" aria-hidden="true"></i>${task.completed_at ? `<span class="lc-task-check is-checked">${icon("check")}</span>` : `<button type="button" class="lc-task-check lc-hold-complete" data-complete-task="${task.id}" aria-label="Hold to complete ${esc(task.title)}"><span class="lc-task-check-ring"></span></button>`}<div><span class="lc-task-title">${esc(task.title)}</span><span class="lc-task-project">${esc(projectLabel(task.project_id))}</span></div>${task.completed_at ? `<span class="lc-task-project">In the Wake · ${fmtTime(task.completed_at)}</span>` : `<span class="lc-task-actions"><span class="lc-task-hint">hold to cross</span><button type="button" class="lc-task-watch" data-start-task-watch="${task.id}">Watch</button></span>`}</div>`).join("");
   qsa("[data-complete-task]", target).forEach(button => bindHoldButton(button, async () => {
     await act("complete_task", {task_id: button.dataset.completeTask});
     showToast("Needle Day earned. The Task is in the Wake.");
@@ -1294,11 +1359,77 @@ function openSeason(id) {
   window.scrollTo({top: 0, behavior: "smooth"});
 }
 
+/* ---- Closing a crossing and beginning the next ---- */
+// A Season closes itself at its hard end. What is left to the sailor is the
+// reflection, and the decision to begin the next one.
+function seasonStepsHtml(season, current) {
+  const steps = [];
+  if (season.status === "active") {
+    steps.push(`<button type="button" class="lc-band-quiet lc-private-control" data-end-season="${season.id}">End this Season early</button>`);
+  }
+  if (season.status === "closed") {
+    steps.push(`<button type="button" class="lc-band-action lc-private-control" data-write-reflection="${season.id}">${season.closing_reflection ? "Edit the closing reflection" : "Write the closing reflection"}</button>`);
+  }
+  if (!current) {
+    const horizon = horizonSeason();
+    steps.push(horizon
+      ? `<button type="button" class="lc-band-action lc-private-control" data-begin-season="${horizon.id}">Begin Season ${horizon.sequence}${horizon.name ? " — " + esc(horizon.name) : ""}</button>`
+      : `<button type="button" class="lc-band-action lc-private-control" data-plot-next>Plot the next Season</button>`);
+  }
+  return steps.join("");
+}
+
+function openReflection(season) {
+  const form = qs('[data-form="reflection"]');
+  if (!season || !form) return;
+  form.elements.season_id.value = season.id;
+  form.elements.closing_reflection.value = season.closing_reflection || "";
+  qs("[data-reflection-season]", form).textContent = `Season ${season.sequence}${season.name ? " — " + season.name : ""} · ${fmtDate(season.start_date, {day: "numeric", month: "short"})} – ${fmtDate(season.end_date)}`;
+  form.closest("dialog").showModal();
+}
+
+function bindSeasonSteps(root) {
+  qs("[data-write-reflection]", root)?.addEventListener("click", event => openReflection(seasonById(event.currentTarget.dataset.writeReflection)));
+  qs("[data-end-season]", root)?.addEventListener("click", async event => {
+    const season = seasonById(event.currentTarget.dataset.endSeason);
+    if (!season) return;
+    const planned = fmtDate(season.end_date);
+    if (!window.confirm(`End Season ${season.sequence} today instead of ${planned}?\n\nIts record is kept exactly as it stands. Unfinished Projects stay On Course and join the next Season when you begin it. This cannot be undone.`)) return;
+    try {
+      await act("end_season", {season_id: season.id, confirm: true});
+      viewedSeason = season.id;
+      renderSeason();
+      showToast(`Season ${season.sequence} has ended.`);
+      openReflection(seasonById(season.id));
+    } catch (error) { showToast(error.message, true); }
+  });
+  qs("[data-begin-season]", root)?.addEventListener("click", async event => {
+    const season = seasonById(event.currentTarget.dataset.beginSeason);
+    if (!season) return;
+    if (!window.confirm(`Begin Season ${season.sequence} now? Once it begins, its North Star and dates are fixed, and every unfinished On Course Project comes aboard.`)) return;
+    try {
+      await act("begin_season", {season_id: season.id});
+      viewedSeason = null;
+      seasonCalMonth = null;
+      renderSeason();
+      showToast(`Season ${season.sequence} has begun.`);
+    } catch (error) { showToast(error.message, true); }
+  });
+  qs("[data-plot-next]", root)?.addEventListener("click", () => {
+    populateForms();
+    const form = qs('[data-form="season"]');
+    if (form) form.elements.status.value = "active";
+    document.getElementById("season-dialog")?.showModal();
+  });
+}
+
 function renderSeason() {
   const target = qs("[data-season-dashboard]");
   if (viewedSeason && !seasonById(viewedSeason)) viewedSeason = null;
-  const season = viewedSeason ? seasonById(viewedSeason) : activeSeason();
-  const isViewing = Boolean(viewedSeason) && viewedSeason !== activeSeason()?.id;
+  const current = activeSeason();
+  // Between crossings the Season view reads the one just ended, not an empty page.
+  const season = viewedSeason ? seasonById(viewedSeason) : (current || lastClosedSeason());
+  const isViewing = Boolean(season) && season.id !== current?.id;
   if (!season) {
     target.innerHTML = `<div class="lc-empty"><h2>No active Season</h2><p>Create an Ambition, then plot a fixed Season from Map → Seasons.</p><button type="button" class="lc-primary-button" data-go-map>Open the Map</button></div>`;
     qs("[data-go-map]", target).addEventListener("click", () => { setView("map"); setMapView("seasons"); });
@@ -1342,7 +1473,8 @@ function renderSeason() {
       </div>
     </div>
     <div class="lc-band-side">
-      ${isViewing ? `<button type="button" class="lc-primary-button" data-back-to-active>Back to the current Season</button>` : ""}
+      ${isViewing && current ? `<button type="button" class="lc-primary-button" data-back-to-active>Back to the current Season</button>` : ""}
+      ${seasonStepsHtml(season, current)}
       <div class="lc-band-line is-static"><span class="lc-band-line-k">${season.status === "closed" ? "Crossing recorded" : "Time remaining"}</span>
         <span class="lc-band-line-t">${season.status === "closed"
           ? `${timing.weeks} weeks sailed`
@@ -1411,6 +1543,7 @@ function renderSeason() {
   target.innerHTML = `${band}${tabs}${seasonTab === "victory" ? seasonVictoryHtml(season, {timing, projects, victories, seasonTasks, completedTasks, remainingProjects, openTasks, pacePerDay, daysNeeded, verdictState, paceNote, months, monthsMarked, drift}) : dashboard}`;
 
   qs("[data-back-to-active]", target)?.addEventListener("click", () => { viewedSeason = null; seasonCalMonth = null; renderSeason(); });
+  bindSeasonSteps(target);
   qsa("[data-open-project]", target).forEach(button => button.addEventListener("click", event => {
     event.preventDefault();
     selectedProject = button.dataset.openProject;
@@ -1730,7 +1863,17 @@ function renderMapOverview() {
 function renderAmbitions() {
   const target = qs("[data-ambitions]");
   const northStarId = activeSeason()?.ambition_id;
-  target.innerHTML = state.ambitions.length ? state.ambitions.map((ambition, index) => {
+  const live = state.ambitions.filter(ambition => !isArchived(ambition));
+  const archived = state.ambitions.filter(isArchived);
+  // Archived Ambitions leave the grid but stay in the record, one click away.
+  const archiveShelf = archived.length
+    ? `<details class="lc-ambition-archive"><summary>Archived Ambitions · ${archived.length}</summary><ul>${archived.map(ambition => {
+        const projects = state.projects.filter(project => project.ambition_id === ambition.id);
+        const seasons = state.seasons.filter(season => season.ambition_id === ambition.id);
+        return `<li><button type="button" class="lc-ambition-archive-row" data-ambition-card="${ambition.id}"><strong>${esc(ambition.title)}</strong><small>${seasons.length} Season${seasons.length === 1 ? "" : "s"} · ${projects.length} Project${projects.length === 1 ? "" : "s"}</small></button></li>`;
+      }).join("")}</ul></details>`
+    : "";
+  target.innerHTML = (live.length ? live.map((ambition, index) => {
     const seasons = state.seasons.filter(season => season.ambition_id === ambition.id);
     const projects = state.projects.filter(project => project.ambition_id === ambition.id);
     const victories = projects.filter(project => project.state === "victory").length;
@@ -1742,7 +1885,7 @@ function renderAmbitions() {
       + `<h2>${esc(ambition.title)}</h2><p>${esc(ambition.description || "No description yet.")}</p>`
       + `<div class="lc-progress-track"><div class="lc-progress-fill" style="--progress:${progress}%"></div></div>`
       + `<div class="lc-ambition-stats"><span>${seasons.length} Season${seasons.length === 1 ? "" : "s"}</span><span>${victories} Victories</span><span>${projects.length} Projects</span></div></button>`;
-  }).join("") : `<div class="lc-empty"><h2>No Ambitions yet</h2><p>Ambitions are enduring directions. Create one before plotting a Season.</p></div>`;
+  }).join("") : `<div class="lc-empty"><h2>${archived.length ? "Every Ambition is archived" : "No Ambitions yet"}</h2><p>Ambitions are enduring directions. Create one before plotting a Season.</p></div>`) + archiveShelf;
   qsa("[data-ambition-card]").forEach(button => button.addEventListener("click", () => openAmbitionDetail(button.dataset.ambitionCard)));
 }
 
@@ -1778,6 +1921,16 @@ function openAmbitionDetail(id) {
     seasons.length ? `${seasons.length} Season${seasons.length === 1 ? "" : "s"}` : null,
     projects.length ? `${projects.length} Project${projects.length === 1 ? "" : "s"}` : null,
   ].filter(Boolean);
+  // Archiving is the everyday way to set an Ambition aside: reversible, and nothing is lost.
+  const steering = seasons.find(season => season.status === "active");
+  const plotted = seasons.find(season => season.status === "draft");
+  const archiveConsequence = [
+    steering ? `Season ${steering.sequence}${steering.name ? ` (${steering.name})` : ""}, which it steers now, will end today and keep its record.` : "",
+    plotted ? `The planned Season ${plotted.sequence}${plotted.name ? ` (${plotted.name})` : ""} will be removed; nothing has happened in it yet.` : "",
+  ].filter(Boolean).join(" ");
+  const archiveControl = isArchived(ambition)
+    ? `<div class="lc-amb-archive lc-private-control"><p class="lc-guidance">Archived. Its Seasons, Projects and Victories stay in the record, but it takes no new Seasons or Projects.</p><button type="button" class="lc-secondary-button" data-restore-ambition>Restore this Ambition</button></div>`
+    : `<div class="lc-amb-archive lc-private-control"><p class="lc-guidance">Set it aside without losing anything: its history stays, and it can be restored at any time.${archiveConsequence ? ` <b>${esc(archiveConsequence)}</b>` : ""}</p><button type="button" class="lc-secondary-button" data-archive-ambition>Archive this Ambition</button></div>`;
   const dangerZone = `<details class="lc-danger-zone lc-private-control">
       <summary>Delete this Ambition</summary>
       ${blockers.length
@@ -1789,7 +1942,7 @@ function openAmbitionDetail(id) {
     </details>`;
 
   qs("[data-ambition-detail]", dialog).innerHTML = `
-    <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction${isNorthStar ? " · current North Star" : ""}</p><h2>${esc(ambition.title)}</h2></div><button type="button" data-close-ambition aria-label="Close">×</button></div>
+    <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction${isNorthStar ? " · current North Star" : ""}${isArchived(ambition) ? " · archived" : ""}</p><h2>${esc(ambition.title)}</h2></div><button type="button" data-close-ambition aria-label="Close">×</button></div>
     <p>${esc(ambition.description || "No description written yet.")}</p>
     <div class="lc-amb-stats">
       <div><strong>${seasons.length}</strong><span>Seasons steered</span></div>
@@ -1803,9 +1956,19 @@ function openAmbitionDetail(id) {
     ${projectGroup("Ideas", byState("idea"), "is-idea")}
     ${projectGroup("To Revisit", byState("to_revisit"), "is-revisit")}
     ${projects.length ? "" : `<p class="lc-guidance">No Projects carry this Ambition yet.</p>`}
+    ${archiveControl}
     ${dangerZone}
   `;
   qs("[data-close-ambition]", dialog).addEventListener("click", () => dialog.close());
+  qsa("[data-archive-ambition], [data-restore-ambition]", dialog).forEach(button => button.addEventListener("click", async () => {
+    const archiving = button.hasAttribute("data-archive-ambition");
+    if (archiving && archiveConsequence && !window.confirm(`Archive “${ambition.title}”?\n\n${archiveConsequence}`)) return;
+    try {
+      await act(archiving ? "archive_ambition" : "restore_ambition", {ambition_id: ambition.id, confirm: true});
+      dialog.close();
+      showToast(archiving ? `“${ambition.title}” was archived.` : `“${ambition.title}” was restored.`);
+    } catch (error) { showToast(error.message, true); }
+  }));
   const confirmInput = qs("[data-delete-confirm]", dialog);
   const deleteButton = qs("[data-delete-ambition]", dialog);
   confirmInput?.addEventListener("input", () => {
@@ -1945,7 +2108,8 @@ function populateDailyTaskPicker() {
 }
 
 function populateForms() {
-  const ambitionOptions = state.ambitions.map(item => `<option value="${item.id}">${esc(item.title)}</option>`).join("");
+  // An archived Ambition keeps its record but takes no new Seasons or Projects.
+  const ambitionOptions = state.ambitions.filter(item => !isArchived(item)).map(item =>`<option value="${item.id}">${esc(item.title)}</option>`).join("");
   const seasonOptions = state.seasons.map(item => `<option value="${item.id}">Season ${item.sequence}: ${esc(item.name || item.north_star)}${item.status === "active" ? " — current" : ""}</option>`).join("");
   qsa('select[name="ambition_id"]').forEach(select => {
     const blank = select.closest('[data-form="project"]') ? `<option value="" disabled ${select.value ? "" : "selected"}>Choose an Ambition</option>` : "";
@@ -2096,7 +2260,7 @@ function bindEvents() {
   qsa("[data-form]").forEach(form => form.addEventListener("submit", async event => {
     event.preventDefault();
     const type = form.dataset.form;
-    const actions = {profile: "save_profile", bearings: "save_season_bearings", ambition: "create_ambition", season: "create_season", project: "create_project", main_focus: "set_main_focus", health_focus: "set_health_focus", daily_plan: "set_daily_plan"};
+    const actions = {profile: "save_profile", bearings: "save_season_bearings", ambition: "create_ambition", season: "create_season", project: "create_project", main_focus: "set_main_focus", health_focus: "set_health_focus", daily_plan: "set_daily_plan", reflection: "save_closing_reflection"};
     try {
       await act(actions[type], formData(form));
       form.closest("dialog").close();
@@ -2111,6 +2275,8 @@ function bindEvents() {
   window.setInterval(() => {
     if ((localStorage.getItem(appearanceStorageKey) || "auto") === "auto") applyAppearance("auto", false);
   }, 60000);
+  document.addEventListener("visibilitychange", refreshIfStale);
+  window.addEventListener("pageshow", event => { if (event.persisted) refreshIfStale(); });
 }
 
 bindEvents();
