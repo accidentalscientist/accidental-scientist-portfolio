@@ -179,22 +179,275 @@ class LifeCompassV2Tests(TestCase):
         self.assertEqual(project.season_id, season.id)
         self.assertTrue(WeeklyMainFocus.objects.filter(user=self.user_a, project=project).exists())
 
-    def test_main_focus_still_refuses_ideas_and_other_seasons(self):
+    def test_demo_vitality_never_logs_a_day_after_today(self):
         from datetime import date
+        from unittest import mock
+        from life_compass import views
+        for today, expected in ((date(2026, 12, 7), 1), (date(2026, 12, 9), 2)):  # a Monday, a Wednesday
+            with mock.patch.object(views.timezone, 'localdate', return_value=today):
+                entries = views._demo_state()['health_focus']['entries']
+            self.assertEqual(len(entries), expected)
+            self.assertTrue(all(entry['date'] <= today.isoformat() for entry in entries))
+
+    def test_main_focus_week_keeps_the_season_it_was_set_in(self):
         from life_compass.models import Season, WeeklyMainFocus
         ambition = Ambition.objects.create(user=self.user_a, title='Craft')
-        self._active_season(ambition)
-        closed = Season.objects.create(
+        season = self._active_season(ambition)
+        project = Project.objects.create(user=self.user_a, ambition=ambition, season=season, title='Sails on', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        self.assertEqual(self.post_action('set_main_focus', {'project_id': str(project.id)}).status_code, 200)
+        self.assertEqual(WeeklyMainFocus.objects.get(user=self.user_a).season_id, season.id)
+
+        # The Project carries forward into the next Season; its week stays behind.
+        later = Season.objects.create(
+            user=self.user_a, ambition=ambition, sequence=2, north_star='The next crossing',
+            start_date=season.end_date, end_date=season.end_date, status='draft',
+        )
+        project.season = later
+        project.save(update_fields=['season'])
+        history = self.client.get(self.url).json()['data']['main_focus_history']
+        self.assertEqual([week['season_id'] for week in history], [str(season.id)])
+
+    def test_demo_tasks_wake_and_plan_tell_one_story(self):
+        from datetime import date, datetime
+        from life_compass import views
+        data = views._demo_state()
+        today = timezone.localdate()
+        sydney_day = lambda value: timezone.localtime(datetime.fromisoformat(value)).date()
+        tasks = {task['id']: task for task in data['tasks']}
+        crossings = [event for event in data['wake'] if event['event_type'] == 'task_completed' and event['metadata'].get('task_id')]
+
+        # every crossed Task is in the Wake at the same moment, and nothing else is
+        crossed = {task_id: task for task_id, task in tasks.items() if task['completed_at']}
+        self.assertEqual({event['metadata']['task_id'] for event in crossings}, set(crossed))
+        for event in crossings:
+            task = tasks[event['metadata']['task_id']]
+            self.assertEqual(event['occurred_at'], task['completed_at'])
+            self.assertEqual(event['project_id'], task['project_id'])
+
+        # nothing is crossed after now
+        for task in crossed.values():
+            self.assertLessEqual(datetime.fromisoformat(task['completed_at']), timezone.now())
+
+        # a Task crossed today was crossed from today's plan, so the tally and the Wake agree
+        today_crossed = {task_id for task_id, task in crossed.items() if sydney_day(task['completed_at']) == today}
+        self.assertTrue(today_crossed)
+        self.assertLessEqual(today_crossed, set(data['daily_plan']['task_ids']))
+
+        # each Main Focus week sits inside the Season it names
+        seasons = {season['id']: season for season in data['seasons']}
+        for week in data['main_focus_history']:
+            season = seasons[week['season_id']]
+            self.assertLessEqual(date.fromisoformat(season['start_date']), date.fromisoformat(week['week_start']))
+            self.assertLessEqual(date.fromisoformat(week['week_start']), date.fromisoformat(season['end_date']))
+
+        # every passage names a real Project and Season, and an open one is its Project's current Season
+        project_seasons = {project['id']: project['season_id'] for project in data['projects']}
+        for passage in data['passages']:
+            self.assertIn(passage['project_id'], project_seasons)
+            self.assertIn(passage['season_id'], seasons)
+            if not passage['closed_at']:
+                self.assertEqual(project_seasons[passage['project_id']], passage['season_id'])
+
+        # a Victory's Tasks were crossed inside its own Season
+        for project in data['projects']:
+            if project['state'] != 'victory':
+                continue
+            season = seasons[project['season_id']]
+            for task in (task for task in data['tasks'] if task['project_id'] == project['id']):
+                self.assertLessEqual(sydney_day(task['completed_at']), date.fromisoformat(season['end_date']))
+
+    def _horizon(self, ambition, sequence=3):
+        from datetime import timedelta
+        from life_compass.models import Season
+        today = timezone.localdate()
+        return Season.objects.create(
+            user=self.user_a, ambition=ambition, sequence=sequence, north_star='The next crossing',
+            start_date=today, end_date=today + timedelta(days=55), status='draft',
+        )
+
+    def test_ending_a_season_records_each_project_as_won_or_unfinished(self):
+        from life_compass.models import ProjectTask, SeasonPassage
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        season = self._active_season(ambition)
+        self.client.login(username='v2_user_a', password='pw12345a')
+        open_project = Project.objects.create(user=self.user_a, ambition=ambition, title='Half done', state='idea')
+        ProjectTask.objects.create(project=open_project, title='One', completed_at=timezone.now())
+        ProjectTask.objects.create(project=open_project, title='Two')
+        won = Project.objects.create(user=self.user_a, ambition=ambition, title='Won', state='idea')
+        ProjectTask.objects.create(project=won, title='Only', completed_at=timezone.now())
+        for project, state in ((open_project, 'on_course'), (won, 'on_course')):
+            self.assertEqual(self.post_action('set_project_state', {'project_id': str(project.id), 'state': state}).status_code, 200)
+        self.post_action('set_project_state', {'project_id': str(won.id), 'state': 'victory'})
+        self.assertEqual(self.post_action('end_season', {'season_id': str(season.id), 'confirm': True}).status_code, 200)
+
+        unfinished = SeasonPassage.objects.get(project=open_project, season=season)
+        self.assertEqual((unfinished.outcome, unfinished.tasks_done, unfinished.tasks_total), ('unfinished', 1, 2))
+        self.assertIsNotNone(unfinished.closed_at)
+        self.assertEqual(SeasonPassage.objects.get(project=won, season=season).outcome, 'victory')
+
+    def test_beginning_a_season_takes_exactly_the_chosen_projects(self):
+        from life_compass.models import SeasonPassage
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        closed = self._closed_season(ambition)
+        horizon = self._horizon(ambition)
+        carried = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='Carried', state='on_course')
+        left_behind = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='Left behind', state='on_course')
+        idea = Project.objects.create(user=self.user_a, ambition=ambition, title='An idea', state='idea')
+        SeasonPassage.objects.create(project=carried, season=closed, joined_at=timezone.now(), closed_at=timezone.now(), outcome='unfinished', tasks_done=2, tasks_total=5)
+        self.client.login(username='v2_user_a', password='pw12345a')
+
+        response = self.post_action('begin_season', {'season_id': str(horizon.id), 'project_ids': [str(carried.id), str(idea.id)]})
+        self.assertEqual(response.status_code, 200)
+        for project in (carried, left_behind, idea):
+            project.refresh_from_db()
+        self.assertEqual((carried.season_id, carried.state), (horizon.id, 'on_course'))
+        self.assertEqual((idea.season_id, idea.state), (horizon.id, 'on_course'))
+        self.assertEqual((left_behind.season_id, left_behind.state), (closed.id, 'to_revisit'))
+
+        # the carried Project keeps its unfinished passage and gains a new one
+        passages = response.json()['data']['passages']
+        mine = [(item['season_id'], item['outcome']) for item in passages if item['project_id'] == str(carried.id)]
+        self.assertEqual(mine, [(str(closed.id), 'unfinished'), (str(horizon.id), '')])
+
+    def test_beginning_a_season_without_a_choice_still_carries_unfinished_work(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        closed = self._closed_season(ambition)
+        horizon = self._horizon(ambition)
+        carried = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='Carried', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        self.assertEqual(self.post_action('begin_season', {'season_id': str(horizon.id)}).status_code, 200)
+        carried.refresh_from_db()
+        self.assertEqual(carried.season_id, horizon.id)
+
+    def test_projects_can_be_brought_aboard_a_season_under_way(self):
+        from life_compass.models import SeasonPassage
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        season = self._active_season(ambition)
+        idea = Project.objects.create(user=self.user_a, ambition=ambition, title='Late idea', state='idea')
+        revisit = Project.objects.create(user=self.user_a, ambition=ambition, title='Back again', state='to_revisit')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('bring_aboard', {'season_id': str(season.id), 'project_ids': [str(idea.id), str(revisit.id)]})
+        self.assertEqual(response.status_code, 200)
+        for project in (idea, revisit):
+            project.refresh_from_db()
+            self.assertEqual((project.season_id, project.state), (season.id, 'on_course'))
+            self.assertTrue(SeasonPassage.objects.filter(project=project, season=season, closed_at__isnull=True).exists())
+
+    def test_bring_aboard_refuses_victories_and_ended_seasons(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        closed = self._closed_season(ambition)
+        season = self._active_season(ambition)
+        idea = Project.objects.create(user=self.user_a, ambition=ambition, title='Idea', state='idea')
+        won = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='Won', state='victory')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        self.assertEqual(self.post_action('bring_aboard', {'season_id': str(closed.id), 'project_ids': [str(idea.id)]}).status_code, 400)
+        self.assertEqual(self.post_action('bring_aboard', {'season_id': str(season.id), 'project_ids': [str(won.id)]}).status_code, 400)
+        won.refresh_from_db()
+        self.assertEqual(won.season_id, closed.id)
+
+    def test_setting_a_project_aside_records_that_it_left_the_season(self):
+        from life_compass.models import SeasonPassage
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        season = self._active_season(ambition)
+        project = Project.objects.create(user=self.user_a, ambition=ambition, title='Not now', state='idea')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        self.post_action('set_project_state', {'project_id': str(project.id), 'state': 'on_course'})
+        self.assertEqual(self.post_action('release_project', {'project_id': str(project.id)}).status_code, 200)
+        project.refresh_from_db()
+        self.assertEqual((project.season_id, project.state), (None, 'to_revisit'))
+        self.assertEqual(SeasonPassage.objects.get(project=project, season=season).outcome, 'left')
+
+    def _closed_season(self, ambition):
+        from datetime import date
+        from life_compass.models import Season
+        return Season.objects.create(
             user=self.user_a, ambition=ambition, sequence=2, north_star='An earlier crossing',
             start_date=date(2025, 1, 6), end_date=date(2025, 3, 30), status='closed',
         )
+
+    def test_main_focus_still_refuses_ideas_and_other_seasons(self):
+        from datetime import timedelta
+        from life_compass.models import Season, WeeklyMainFocus
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        self._active_season(ambition)
+        today = timezone.localdate()
+        horizon = Season.objects.create(
+            user=self.user_a, ambition=ambition, sequence=2, north_star='The next crossing',
+            start_date=today + timedelta(days=70), end_date=today + timedelta(days=130), status='draft',
+        )
         idea = Project.objects.create(user=self.user_a, ambition=ambition, title='Still an idea')
-        elsewhere = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='From another Season', state='on_course')
+        elsewhere = Project.objects.create(user=self.user_a, ambition=ambition, season=horizon, title='Plotted for the Horizon', state='on_course')
         self.client.login(username='v2_user_a', password='pw12345a')
         for project in (idea, elsewhere):
             response = self.post_action('set_main_focus', {'project_id': str(project.id)})
             self.assertNotEqual(response.status_code, 200)
         self.assertFalse(WeeklyMainFocus.objects.filter(user=self.user_a).exists())
+
+    def test_project_back_on_course_leaves_its_closed_season_for_the_active_one(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        closed = self._closed_season(ambition)
+        season = self._active_season(ambition)
+        project = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='Set aside last Season', state='to_revisit')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('set_project_state', {'project_id': str(project.id), 'state': 'on_course'})
+        self.assertEqual(response.status_code, 200)
+        project.refresh_from_db()
+        self.assertEqual(project.season_id, season.id)
+
+    def test_main_focus_adopts_an_on_course_project_from_a_closed_season(self):
+        from life_compass.models import WeeklyMainFocus
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        closed = self._closed_season(ambition)
+        season = self._active_season(ambition)
+        project = Project.objects.create(user=self.user_a, ambition=ambition, season=closed, title='Stuck on an old Season', state='on_course')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('set_main_focus', {'project_id': str(project.id)})
+        self.assertEqual(response.status_code, 200)
+        project.refresh_from_db()
+        self.assertEqual(project.season_id, season.id)
+        self.assertTrue(WeeklyMainFocus.objects.filter(user=self.user_a, project=project).exists())
+
+    def test_new_project_can_be_plotted_into_the_current_season(self):
+        craft = Ambition.objects.create(user=self.user_a, title='Craft')
+        community = Ambition.objects.create(user=self.user_a, title='Community')
+        season = self._active_season(craft)
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('create_project', {
+            'ambition_id': str(community.id), 'season_id': str(season.id), 'title': 'Plotted this Season',
+        })
+        self.assertEqual(response.status_code, 200)
+        project = Project.objects.get(user=self.user_a, title='Plotted this Season')
+        self.assertEqual(project.season_id, season.id)
+        # the chosen Ambition stands, rather than the Season's North Star
+        self.assertEqual(project.ambition_id, community.id)
+        self.assertEqual(project.state, 'idea')
+
+    def test_new_project_can_be_plotted_into_the_horizon(self):
+        from datetime import timedelta
+        from life_compass.models import Season
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        today = timezone.localdate()
+        horizon = Season.objects.create(
+            user=self.user_a, ambition=ambition, sequence=1, north_star='The next crossing',
+            start_date=today + timedelta(days=10), end_date=today + timedelta(days=70), status='draft',
+        )
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('create_project', {
+            'ambition_id': str(ambition.id), 'season_id': str(horizon.id), 'title': 'Waiting for the Horizon',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Project.objects.get(title='Waiting for the Horizon').season_id, horizon.id)
+
+    def test_new_project_cannot_be_plotted_into_a_closed_season(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Craft')
+        closed = self._closed_season(ambition)
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('create_project', {
+            'ambition_id': str(ambition.id), 'season_id': str(closed.id), 'title': 'Too late',
+        })
+        self.assertNotEqual(response.status_code, 200)
+        self.assertFalse(Project.objects.filter(title='Too late').exists())
 
     def test_beginning_a_season_takes_aboard_unattached_on_course_projects(self):
         from datetime import timedelta
@@ -702,6 +955,25 @@ class LifeCompassV2Tests(TestCase):
         response = self._device_post(phone, 'create_ambition', {'title': 'Lost write'})
         self.assertIn(response.status_code, (401, 403))
         self.assertFalse(Ambition.objects.filter(title='Lost write').exists())
+
+    def test_an_ambition_can_be_edited_into_a_subtitle_and_points(self):
+        ambition = Ambition.objects.create(user=self.user_a, title='Idea Atlas', description='Think widely. 1. Great Green Trench - a vision')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        description = 'Think widely.\nGreat Green Trench | a vision of energy and nation-building\nCivilisation Game Design'
+        response = self.post_action('update_ambition', {'ambition_id': str(ambition.id), 'title': ' Idea Atlas ', 'description': description})
+        self.assertEqual(response.status_code, 200)
+        ambition.refresh_from_db()
+        self.assertEqual(ambition.title, 'Idea Atlas')
+        self.assertEqual(ambition.description, description)
+        self.assertEqual(self.post_action('update_ambition', {'ambition_id': str(ambition.id), 'title': '  '}).status_code, 400)
+
+    def test_an_ambition_cannot_be_edited_by_another_user(self):
+        theirs = Ambition.objects.create(user=self.user_b, title='Not yours')
+        self.client.login(username='v2_user_a', password='pw12345a')
+        response = self.post_action('update_ambition', {'ambition_id': str(theirs.id), 'title': 'Taken over'})
+        self.assertEqual(response.status_code, 400)
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.title, 'Not yours')
 
     def test_page_links_back_to_the_portfolio_projects(self):
         response = self.client.get(reverse('life_compass:home'))

@@ -1,5 +1,6 @@
 import json
 import re
+import uuid
 from datetime import date as date_cls, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -32,6 +33,7 @@ from .models import (
     Season,
     WakeEvent,
     WeeklyHealthFocus,
+    SeasonPassage,
     WeeklyMainFocus,
 )
 
@@ -436,11 +438,17 @@ def _demo_state():
         "victory": "30000000-0000-4000-8000-000000000005",
         "revisit": "30000000-0000-4000-8000-000000000006",
     }
-    task_ids = [f"40000000-0000-4000-8000-{number:012d}" for number in range(1, 11)]
-    completed_dates = [
-        today - timedelta(days=offset)
-        for offset in (0, 1, 2, 4, 5, 6, 8, 9, 11, 12)
-    ]
+    # One clock for the whole demo: every completion is an aware moment in
+    # Sydney time, and today's never lands later than now.
+    def _moment(day, hour, minute=0):
+        moment = timezone.make_aware(datetime.combine(day, time(hour, minute)))
+        if day == today:
+            floor = timezone.make_aware(datetime.combine(today, time(0, 5)))
+            moment = min(moment, max(timezone.localtime() - timedelta(minutes=40), floor))
+        return moment
+
+    # the last Season's Victory, won before this Season began
+    victory_day = current_start - timedelta(days=5)
 
     ambitions = [
         {"id": ambition_ids["craft"], "title": "Professional Craft", "description": "Build useful skills and make the evidence visible.", "status": "active"},
@@ -492,31 +500,90 @@ def _demo_state():
         {"id": project_ids["brief"], "ambition_id": ambition_ids["craft"], "season_id": season_ids["current"], "title": "Write a concise project brief", "thesis": "Clear framing makes the work easier to finish and share.", "finish_line": "Approve a two-page brief.", "evidence": "Final PDF.", "state": "on_course", "completed_at": None},
         {"id": project_ids["conversations"], "ambition_id": ambition_ids["community"], "season_id": season_ids["current"], "title": "Hold three practitioner conversations", "thesis": "Real conversations reveal which problems matter.", "finish_line": "Complete and record three conversations.", "evidence": "Conversation notes.", "state": "on_course", "completed_at": None},
         {"id": project_ids["idea"], "ambition_id": ambition_ids["language"], "season_id": None, "title": "Create a language field notebook", "thesis": "", "finish_line": "", "evidence": "", "state": "idea", "completed_at": None},
-        {"id": project_ids["victory"], "ambition_id": ambition_ids["craft"], "season_id": season_ids["past1"], "title": "Publish a public checklist", "thesis": "", "finish_line": "Publish the checklist.", "evidence": "Public link.", "state": "victory", "completed_at": _iso(timezone.now() - timedelta(days=23))},
+        {"id": project_ids["victory"], "ambition_id": ambition_ids["craft"], "season_id": season_ids["past1"], "title": "Publish a public checklist", "thesis": "", "finish_line": "Publish the checklist.", "evidence": "Public link.", "state": "victory", "completed_at": _iso(_moment(victory_day, 16))},
         {"id": project_ids["revisit"], "ambition_id": ambition_ids["community"], "season_id": None, "title": "Monthly salon experiment", "thesis": "", "finish_line": "", "evidence": "", "state": "to_revisit", "completed_at": None},
     ]
-    tasks = [
-        {"id": task_ids[0], "project_id": project_ids["guide"], "title": "Outline the reader's problem", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=2))},
-        {"id": task_ids[1], "project_id": project_ids["guide"], "title": "Chart the first worked example", "description": "", "completed_at": None},
-        {"id": task_ids[2], "project_id": project_ids["guide"], "title": "Write the explanatory draft", "description": "", "completed_at": None},
-        {"id": task_ids[3], "project_id": project_ids["guide"], "title": "Complete the visual pass", "description": "", "completed_at": None},
-        {"id": task_ids[4], "project_id": project_ids["brief"], "title": "State the project thesis", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=5))},
-        {"id": task_ids[5], "project_id": project_ids["brief"], "title": "Define completion evidence", "description": "", "completed_at": None},
-        {"id": task_ids[6], "project_id": project_ids["conversations"], "title": "Draft five useful questions", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=8))},
-        {"id": task_ids[7], "project_id": project_ids["conversations"], "title": "Invite the first practitioner", "description": "", "completed_at": None},
-        {"id": task_ids[8], "project_id": project_ids["victory"], "title": "Publish the final checklist", "description": "", "completed_at": _iso(timezone.now() - timedelta(days=23))},
-        {"id": task_ids[9], "project_id": project_ids["revisit"], "title": "Write the first invitation", "description": "", "completed_at": None},
+    # Each Task carries the day it was crossed (days ago), and the Wake is built
+    # from those same Tasks, so Today, the Wake, the Season and the Projects
+    # board all count the same crossings. Today's crossing is in today's plan.
+    task_specs = [
+        ("guide", "Outline the reader's problem", 24),
+        ("guide", "Collect three real reader questions", 19),
+        ("guide", "Chart the first worked example", 11),
+        ("guide", "Write the explanatory draft", 6),
+        ("guide", "Draft the second worked example", 1),
+        ("guide", "Complete the visual pass", 0),
+        ("guide", "Test the guide with two readers", None),
+        ("guide", "Revise from reader feedback", None),
+        ("guide", "Publish and share the guide", None),
+        ("brief", "State the project thesis", 15),
+        ("brief", "Define completion evidence", 9),
+        ("brief", "Name the first reader", 5),
+        ("brief", "Draft the two-page brief", 2),
+        ("brief", "Approve the two-page brief", None),
+        ("conversations", "Draft five useful questions", 8),
+        ("conversations", "Invite the first practitioner", 4),
+        ("conversations", "Hold the first conversation", None),
+        ("conversations", "Hold the second and third", None),
+        ("victory", "Publish the final checklist", (today - victory_day).days),
+        ("revisit", "Write the first invitation", None),
     ]
-    wake = []
-    for index, completed_date in enumerate(completed_dates):
-        wake.append({
+    task_ids = [f"40000000-0000-4000-8000-{number:012d}" for number in range(1, len(task_specs) + 1)]
+    crossed_at = {
+        task_ids[index]: _moment(today - timedelta(days=days_ago), 9 + index % 5, 10)
+        for index, (_, _, days_ago) in enumerate(task_specs)
+        if days_ago is not None
+    }
+    tasks = [
+        {
+            "id": task_ids[index], "project_id": project_ids[key], "title": title, "description": "",
+            "completed_at": _iso(crossed_at.get(task_ids[index])),
+        }
+        for index, (key, title, _) in enumerate(task_specs)
+    ]
+    wake = [
+        {
             "id": f"50000000-0000-4000-8000-{index + 1:012d}",
             "event_type": "task_completed",
-            "occurred_at": datetime.combine(completed_date, time(9, 0)).isoformat(),
-            "title": "Meaningful Project Task completed",
-            "project_id": project_ids["guide"] if index % 2 == 0 else project_ids["brief"],
-            "metadata": {},
+            "occurred_at": _iso(crossed_at[task["id"]]),
+            "title": task["title"],
+            "project_id": task["project_id"],
+            "metadata": {"task_id": task["id"]},
+        }
+        for index, task in enumerate(task for task in tasks if task["completed_at"])
+    ]
+    # a few Focus Watches held in this Season, on days that carry a crossing
+    for number, days_ago in enumerate((1, 6, 11, 19), start=1):
+        wake.append({
+            "id": f"51000000-0000-4000-8000-{number:012d}",
+            "event_type": "watch_completed",
+            "occurred_at": _iso(_moment(today - timedelta(days=days_ago), 7, 30)),
+            "title": "50-minute Focus Watch",
+            "project_id": project_ids["guide"],
+            "metadata": {"minutes": 50},
         })
+
+    # Each Project's time in each Season. The practitioner conversations were
+    # left unfinished by Season 2 and brought aboard this one, and the salon was
+    # set aside from it, so the demo shows a Project's history across Seasons.
+    past1_start = current_start - timedelta(weeks=12)
+    past1_closed = _moment(current_start - timedelta(days=1), 23, 59)
+
+    def _passage(key, season_key, joined, closed=None, outcome="", done=None, total=None):
+        return {
+            "project_id": project_ids[key], "season_id": season_ids[season_key],
+            "joined_at": _iso(_moment(joined, 9)), "closed_at": _iso(closed), "outcome": outcome,
+            "tasks_done": done, "tasks_total": total,
+        }
+
+    passages = [
+        _passage("victory", "past1", past1_start, past1_closed, "victory", 1, 1),
+        _passage("conversations", "past1", past1_start + timedelta(weeks=3), past1_closed, "unfinished", 0, 4),
+        _passage("revisit", "past1", past1_start + timedelta(weeks=5), past1_closed, "unfinished", 0, 1),
+        _passage("guide", "current", current_start),
+        _passage("brief", "current", current_start),
+        _passage("conversations", "current", current_start),
+    ]
 
     # The two closed Seasons need a record of their own, or every cross-Season
     # measure — marked-day rate, the comparison panel, the Map chart — reads
@@ -567,6 +634,7 @@ def _demo_state():
         "seasons": seasons,
         "projects": projects,
         "tasks": tasks,
+        "passages": passages,
         "main_focus": {
             "week_start": _iso(monday), "project_id": project_ids["guide"],
             "finish_line": "Publish the first complete explanatory draft.", "completed_at": None,
@@ -576,17 +644,22 @@ def _demo_state():
             "season_id": season_ids["current"], "title": "Move on five days", "metric_type": "days",
             "unit": "days", "target_value": 1, "target_days": 5, "scheduled_days": [],
             "completed_at": None,
+            # Up to two logged days from the start of the week, never past today:
+            # on a Monday the demo once showed Tuesday already ticked.
             "entries": [
-                {"date": _iso(monday), "value": 1, "note": "Walk"},
-                {"date": _iso(monday + timedelta(days=1)), "value": 1, "note": "Run"},
+                {"date": _iso(monday + timedelta(days=offset)), "value": 1, "note": note}
+                for offset, note in enumerate(["Walk", "Run"])
+                if monday + timedelta(days=offset) <= today
             ],
         },
         "daily_plan": {
             "date": _iso(today),
             "locked_at": datetime.combine(today, time(7, 30)).isoformat(),
-            "task_ids": task_ids[1:4],
+            # one crossed already today, two still open
+            "task_ids": [task_ids[5], task_ids[6], task_ids[13]],
         },
         "main_focus_history": [
+            {"week_start": _iso(monday - timedelta(weeks=4)), "project_id": project_ids["guide"], "project_title": "Publish a practical data guide", "season_id": season_ids["current"], "finish_line": "Fix the guide's scope.", "completed_at": None},
             {"week_start": _iso(monday - timedelta(weeks=3)), "project_id": project_ids["guide"], "project_title": "Publish a practical data guide", "season_id": season_ids["current"], "finish_line": "Land the guide outline.", "completed_at": datetime.combine(monday - timedelta(weeks=3, days=-4), time(16, 0)).isoformat()},
             {"week_start": _iso(monday - timedelta(weeks=2)), "project_id": project_ids["brief"], "project_title": "Write a concise project brief", "season_id": season_ids["current"], "finish_line": "Approve the two-page brief.", "completed_at": None},
             {"week_start": _iso(monday - timedelta(weeks=1)), "project_id": project_ids["guide"], "project_title": "Publish a practical data guide", "season_id": season_ids["current"], "finish_line": "Finish the first worked example.", "completed_at": datetime.combine(monday - timedelta(days=3), time(15, 30)).isoformat()},
@@ -599,7 +672,7 @@ def _demo_state():
             {"week_start": _iso(monday), "season_id": season_ids["current"], "title": "Move on five days", "metric_type": "days", "unit": "days", "target_value": 1, "target_days": 5, "scheduled_days": [], "completed_at": None},
         ],
         "active_watch": None,
-        "wake": wake,
+        "wake": sorted(wake, key=lambda event: event["occurred_at"], reverse=True),
     }
 
 
@@ -620,10 +693,53 @@ def _season_snapshot(season):
     return lines
 
 
+def _tasks_tally(project):
+    tasks = list(project.tasks.all())
+    return sum(1 for task in tasks if task.completed_at), len(tasks)
+
+
+def _close_passage(project, season, outcome, at):
+    """Close a Project's passage through a Season, keeping its Tasks as they stood."""
+    passage = SeasonPassage.objects.filter(project=project, season=season).first()
+    if not passage:
+        passage = SeasonPassage(project=project, season=season, joined_at=at)
+    passage.closed_at = at
+    passage.outcome = outcome
+    passage.tasks_done, passage.tasks_total = _tasks_tally(project)
+    passage.save()
+
+
+def _set_project_season(project, season, now):
+    """Every change to a Project's Season goes through here, so its passages
+    stay a true record: leaving a Season under way closes that passage as
+    "left", leaving the Horizon (where nothing has happened yet) leaves no
+    trace, and joining a Season opens a passage there."""
+    previous = project.season
+    if previous and (season is None or previous.id != season.id):
+        if previous.status == "active":
+            _close_passage(project, previous, "left", now)
+        elif previous.status == "draft":
+            SeasonPassage.objects.filter(project=project, season=previous).delete()
+        # a closed Season already closed its passages when it ended
+    project.season = season
+    project.save(update_fields=["season", "updated_at"])
+    if season:
+        passage, created = SeasonPassage.objects.get_or_create(
+            project=project, season=season, defaults={"joined_at": now},
+        )
+        if not created and passage.closed_at and season.status != "closed":
+            passage.closed_at = None
+            passage.outcome = ""
+            passage.tasks_done = passage.tasks_total = None
+            passage.save()
+
+
 def _close_season(user, season, occurred_at, reason, **detail):
     season.status = "closed"
     season.completion_evidence = _season_snapshot(season)
     season.save(update_fields=["status", "completion_evidence", "updated_at"])
+    for project in Project.objects.filter(season=season).prefetch_related("tasks"):
+        _close_passage(project, season, "victory" if project.state == "victory" else "unfinished", occurred_at)
     WakeEvent.objects.create(
         user=user, event_type="season_closed", occurred_at=occurred_at,
         title=season.name or f"Season {season.sequence}",
@@ -661,12 +777,67 @@ def _end_season_early(user, season, now):
     _close_season(user, season, now, "ended_early", planned_end=_iso(planned_end))
 
 
-def _take_aboard(user, season, now):
-    """Beginning a crossing takes aboard every On Course Project that has no
-    Season yet, or whose Season has closed with it unfinished."""
-    Project.objects.filter(user=user, state="on_course").filter(
+def _without_open_season(project):
+    """True when a Project has no Season, or only one that has closed. Such a
+    Project is free to join the crossing under way; one in the active Season or
+    plotted into the Horizon is not."""
+    return project.season_id is None or project.season.status == "closed"
+
+
+def _bring_aboard(user, season, project, now):
+    """Bring one Project into a Season. Into the crossing under way it sails
+    On Course; into the Horizon it keeps its state until that Season begins."""
+    if project.state == "victory":
+        raise ValueError(f"{project.title} is a Victory. Its record stays where it was won.")
+    _set_project_season(project, season, now)
+    if season.status == "active" and project.state != "on_course":
+        project.state = "on_course"
+        project.save(update_fields=["state", "updated_at"])
+
+
+def _take_aboard(user, season, now, project_ids=None):
+    """Beginning a crossing decides what sails with it.
+
+    With no choice given, every On Course Project that has no Season, or whose
+    Season closed with it unfinished, comes aboard, along with whatever was
+    already planned into this Season. With a choice, exactly the chosen Projects
+    sail: an unfinished Project left behind goes to To Revisit, and one planned
+    into this Season but not chosen returns to the backlog."""
+    unfinished = Project.objects.filter(user=user, state="on_course").filter(
         models.Q(season__isnull=True) | models.Q(season__status="closed")
-    ).update(season=season, updated_at=now)  # update() skips auto_now, so set it.
+    ).select_related("season")
+    if project_ids is None:
+        for project in unfinished:
+            _set_project_season(project, season, now)
+        for project in Project.objects.filter(season=season).select_related("season"):
+            _bring_aboard(user, season, project, now)
+        return
+    chosen = {str(value) for value in project_ids}
+    for project in Project.objects.filter(user=user, pk__in=[value for value in chosen if _is_uuid(value)]).select_related("season"):
+        _bring_aboard(user, season, project, now)
+    for project in list(unfinished) + list(Project.objects.filter(season=season).select_related("season")):
+        if str(project.id) in chosen:
+            continue
+        if project.season_id == season.id:
+            _set_project_season(project, None, now)
+        if project.state == "on_course":
+            project.state = "to_revisit"
+            project.save(update_fields=["state", "updated_at"])
+
+
+def _chosen_projects(data):
+    """The Projects a person chose to bring aboard, or None when no choice was
+    offered (an older page, or the API used directly)."""
+    value = data.get("project_ids")
+    return [str(item) for item in value] if isinstance(value, list) else None
+
+
+def _is_uuid(value):
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False
 
 
 def _serialize_v2(user):
@@ -679,7 +850,7 @@ def _serialize_v2(user):
     monday = _week_start()
     focus = WeeklyMainFocus.objects.filter(user=user, week_start=monday).select_related("project").first()
     health = WeeklyHealthFocus.objects.filter(user=user, week_start=monday).prefetch_related("entries").first()
-    focus_history = list(WeeklyMainFocus.objects.filter(user=user).select_related("project", "project__season"))
+    focus_history = list(WeeklyMainFocus.objects.filter(user=user).select_related("project"))
     health_history = list(WeeklyHealthFocus.objects.filter(user=user).select_related("season"))
     daily_plan = DailyPlan.objects.filter(user=user, date=timezone.localdate()).prefetch_related("items").first()
     watch = FocusWatch.objects.filter(user=user, status="underway").select_related("task").order_by("-started_at").first()
@@ -730,6 +901,15 @@ def _serialize_v2(user):
             }
             for item in projects
         ],
+        # each Project's time in each Season, oldest first
+        "passages": [
+            {
+                "project_id": str(item.project_id), "season_id": str(item.season_id),
+                "joined_at": _iso(item.joined_at), "closed_at": _iso(item.closed_at),
+                "outcome": item.outcome, "tasks_done": item.tasks_done, "tasks_total": item.tasks_total,
+            }
+            for item in SeasonPassage.objects.filter(project__user=user).order_by("joined_at")
+        ],
         "tasks": [
             {
                 "id": str(item.id), "project_id": str(item.project_id), "title": item.title,
@@ -745,7 +925,8 @@ def _serialize_v2(user):
             {
                 "week_start": _iso(item.week_start), "project_id": str(item.project_id),
                 "project_title": item.project.title,
-                "season_id": str(item.project.season_id) if item.project.season_id else None,
+                # the Season the week was set in, not the one its Project sails in now
+                "season_id": str(item.season_id) if item.season_id else None,
                 "finish_line": item.finish_line, "completed_at": _iso(item.completed_at),
             }
             for item in focus_history
@@ -866,6 +1047,19 @@ def _apply_v2_action(user, action, data):
         Ambition.objects.create(user=user, title=title, description=_as_str(data.get("description")))
         return
 
+    if action == "update_ambition":
+        ambition = _owned(Ambition, user, data.get("ambition_id"))
+        if not ambition:
+            raise ValueError("That Ambition could not be found.")
+        title = _as_str(data.get("title")).strip()
+        if not title:
+            raise ValueError("An Ambition needs a title.")
+        # The description carries a subtitle line and one numbered point per line.
+        ambition.title = title[:180]
+        ambition.description = _as_str(data.get("description")).strip("\n ")[:4000]
+        ambition.save(update_fields=["title", "description", "updated_at"])
+        return
+
     if action == "delete_ambition":
         ambition = _owned(Ambition, user, data.get("ambition_id"))
         if not ambition:
@@ -938,7 +1132,38 @@ def _apply_v2_action(user, action, data):
             season.start_date = today
         season.status = "active"
         season.save(update_fields=["status", "start_date", "end_date", "updated_at"])
-        _take_aboard(user, season, now)
+        _take_aboard(user, season, now, _chosen_projects(data))
+        return
+
+    if action == "bring_aboard":
+        # Bring chosen Projects into the Season under way or the Horizon, at any
+        # time: the way an Idea, a Project to revisit, or one left unfinished by
+        # an earlier Season joins a crossing.
+        season = _owned(Season, user, data.get("season_id"))
+        if not season or season.status == "closed":
+            raise ValueError("Projects can join the Season under way or the Horizon, not one that has ended.")
+        chosen = _chosen_projects(data) or []
+        projects = list(Project.objects.filter(user=user, pk__in=[value for value in chosen if _is_uuid(value)]).select_related("season"))
+        if not projects:
+            raise ValueError("Choose at least one Project to bring aboard.")
+        for project in projects:
+            _bring_aboard(user, season, project, now)
+        return
+
+    if action == "release_project":
+        # Take a Project out of the Season under way or the Horizon, back to the
+        # backlog. Its passage records that it left.
+        project = _owned(Project, user, data.get("project_id"))
+        if not project:
+            raise ValueError("Project not found.")
+        if project.state == "victory":
+            raise ValueError("A Victory stays in the Season where it was won.")
+        if not project.season_id or project.season.status == "closed":
+            raise ValueError("This Project is not in a Season under way or planned.")
+        _set_project_season(project, None, now)
+        if project.state == "on_course":
+            project.state = "to_revisit"
+            project.save(update_fields=["state", "updated_at"])
         return
 
     if action == "create_season":
@@ -965,13 +1190,21 @@ def _apply_v2_action(user, action, data):
             status=status if status in {"draft", "active"} else "draft",
         )
         if season.status == "active":
-            _take_aboard(user, season, now)
+            _take_aboard(user, season, now, _chosen_projects(data))
         return
 
     if action == "create_project":
         ambition = _owned(Ambition, user, data.get("ambition_id")) if data.get("ambition_id") else None
-        season = _owned(Season, user, data.get("season_id")) if data.get("season_id") else None
-        if season:
+        season = None
+        if data.get("season_id"):
+            season = _owned(Season, user, data.get("season_id"))
+            if not season:
+                raise ValueError("That Season could not be found.")
+            if season.status == "closed":
+                raise ValueError("That Season has closed. Plot the Project into the current Season or the Horizon.")
+        # The chosen Ambition stands: a Season's Projects need not all serve its
+        # North Star. Only with no Ambition chosen does the Season's own apply.
+        if not ambition and season:
             ambition = season.ambition
         if not ambition:
             raise ValueError("Every Project belongs to an Ambition. Choose one.")
@@ -981,7 +1214,7 @@ def _apply_v2_action(user, action, data):
         if not title:
             raise ValueError("A Project needs a title.")
         project = Project.objects.create(
-            user=user, ambition=ambition, season=season, title=title,
+            user=user, ambition=ambition, title=title,
             thesis=_as_str(data.get("thesis")), finish_line=_as_str(data.get("finish_line")),
             evidence=_as_str(data.get("evidence")),
             # A plotted Project is always an Idea. On Course and To Revisit are
@@ -998,6 +1231,8 @@ def _apply_v2_action(user, action, data):
                 ProjectTask(project=project, title=title[:240], sort_order=index)
                 for index, title in enumerate(task_titles)
             ])
+        if season:
+            _set_project_season(project, season, now)
         return
 
     if action == "set_project_state":
@@ -1018,12 +1253,15 @@ def _apply_v2_action(user, action, data):
         # A Project that sets sail joins the crossing under way. Without this, a
         # Project plotted in the interface never belongs to any Season, so it can
         # never be chosen as a Main Focus or counted as a required outcome.
-        if state == "on_course" and project.season_id is None:
+        project.save(update_fields=update_fields)
+        if state == "on_course" and _without_open_season(project):
             active_season = Season.objects.filter(user=user, status="active").first()
             if active_season:
-                project.season = active_season
-                update_fields.append("season")
-        project.save(update_fields=update_fields)
+                _set_project_season(project, active_season, now)
+        elif state in {"idea", "to_revisit"} and project.season_id and project.season.status == "active":
+            # Set aside, it is no longer a required outcome of the crossing under
+            # way. Its passage records that it left.
+            _set_project_season(project, None, now)
         if state == "victory" and not was_victory:
             WakeEvent.objects.create(user=user, event_type="project_victory", occurred_at=now, title=project.title, project=project)
             focus = WeeklyMainFocus.objects.filter(user=user, week_start=_week_start(), project=project, completed_at__isnull=True).first()
@@ -1100,15 +1338,16 @@ def _apply_v2_action(user, action, data):
             raise ValueError("Begin a Season before setting a Main Focus.")
         if not project or project.state != "on_course":
             raise ValueError("Choose one On Course Project from the active Season.")
-        if project.season_id is None:
-            # Projects put On Course before this fix never joined a Season. Adopt
-            # them into the crossing under way instead of leaving them unselectable.
-            project.season = active_season
-            project.save(update_fields=["season", "updated_at"])
+        if _without_open_season(project):
+            # Projects put On Course before this fix never joined a Season, and a
+            # Project brought back On Course after its Season closed is still tied
+            # to it. Adopt either into the crossing under way instead of leaving
+            # it unselectable.
+            _set_project_season(project, active_season, now)
         elif project.season_id != active_season.id:
             raise ValueError("That Project belongs to a different Season.")
         WeeklyMainFocus.objects.create(
-            user=user, week_start=_week_start(), project=project,
+            user=user, season=active_season, week_start=_week_start(), project=project,
             finish_line=project.finish_line or project.title,
         )
         return

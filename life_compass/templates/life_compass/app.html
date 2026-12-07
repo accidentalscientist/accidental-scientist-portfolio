@@ -19,8 +19,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-    <link rel="stylesheet" href="{% static 'life_compass/v2.css' %}?v=20261127f">
-    <script type="module" src="{% static 'life_compass/v2.js' %}?v=20261127f"></script>
+    <link rel="stylesheet" href="{% static 'life_compass/v2.css' %}?v=20261208e">
+    <script type="module" src="{% static 'life_compass/v2.js' %}?v=20261208e"></script>
   </head>
   <body
     data-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}"
@@ -262,10 +262,16 @@
 
     <dialog class="lc-dialog" id="ambition-dialog">
       <form method="dialog" data-form="ambition">
-        <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction</p><h2>Create an Ambition</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
-        <label>Title<input name="title" required maxlength="180"></label>
-        <label>What does this direction mean?<textarea name="description" rows="4"></textarea></label>
-        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit>Create</button></div>
+        <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction</p><h2 data-ambition-form-title>Create an Ambition</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <input type="hidden" name="ambition_id">
+        <label>Name<input name="title" required maxlength="180" placeholder="Idea Atlas"></label>
+        <label>In one line, what is this direction?<input name="subtitle" maxlength="240" placeholder="Think widely, connect disciplines, develop ideas worth exploring."></label>
+        <span class="lc-field-label">The points that make it up <span class="lc-field-note">Each becomes a numbered point: a short name, and what it means.</span></span>
+        <div class="lc-pair-editor" data-pair-editor data-pair-name="points" data-pair-placeholder="Point" data-pair-detail-placeholder="What it means (optional)">
+          <div class="lc-pair-rows" data-pair-rows></div>
+          <button type="button" class="lc-secondary-button lc-task-editor-add" data-add-pair-row>+ Add a point</button>
+        </div>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button value="default" class="lc-primary-button" data-submit data-ambition-submit>Create</button></div>
       </form>
     </dialog>
 
@@ -298,12 +304,23 @@
       </form>
     </dialog>
 
+    <!-- Filled by v2.js: which Projects sail with a Season, when it begins or at any point during it. -->
+    <dialog class="lc-dialog lc-aboard-dialog" id="aboard-dialog">
+      <form method="dialog" data-aboard-form>
+        <div class="lc-dialog-heading"><div><p class="lc-kicker" data-aboard-season>Season</p><h2 data-aboard-title>Bring Projects aboard</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
+        <p class="lc-dialog-explainer" data-aboard-explainer></p>
+        <div class="lc-aboard-groups" data-aboard-groups></div>
+        <div class="lc-dialog-actions"><button type="button" data-close-dialog class="lc-text-button">Cancel</button><button type="submit" class="lc-primary-button" data-aboard-submit>Bring aboard</button></div>
+      </form>
+    </dialog>
+
     <dialog class="lc-dialog" id="project-dialog">
       <form method="dialog" data-form="project">
         <div class="lc-dialog-heading"><div><h2>Plot a Project</h2></div><button type="button" data-close-dialog aria-label="Close">×</button></div>
-        <p class="lc-dialog-explainer">An <strong>Ambition</strong> is an enduring direction. A <strong>Project</strong> is a finite piece of work that serves it, finished by completing its <strong>Tasks</strong>. Every Project is plotted as an <strong>Idea</strong>; put it On Course when you are ready to sail it.</p>
+        <p class="lc-dialog-explainer">An <strong>Ambition</strong> is an enduring direction. A <strong>Project</strong> is a finite piece of work that serves it, finished by completing its <strong>Tasks</strong>. Every Project is plotted as an <strong>Idea</strong>; put it On Course when you are ready to sail it. Plot it into the current Season or the Horizon, or leave it without a Season for now.</p>
         <label>Name<input name="title" required placeholder="Name this Project"></label>
         <label>Ambition it serves<select name="ambition_id" required><option value="" disabled selected>Choose an Ambition</option></select></label>
+        <label>Season<select name="season_id" data-project-season><option value="">No Season yet</option></select></label>
         <label>Thesis<textarea name="thesis" rows="2" placeholder="Why is this worth doing?"></textarea></label>
         <label>Landfall<input name="finish_line" placeholder="What does arrival look like?"></label>
         <div class="lc-task-editor" data-task-editor>

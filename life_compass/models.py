@@ -277,6 +277,41 @@ class Project(models.Model):
         return self.title
 
 
+class SeasonPassage(models.Model):
+    """One Project's time in one Season.
+
+    A Project carries a single live Season, but over its life it can sail in
+    several: left unfinished by one, it is brought aboard the next. Each
+    passage keeps how it ended there, with the Tasks crossed at that point, so
+    the next Season can say plainly that the Project came to it unfinished.
+    """
+
+    OUTCOME_CHOICES = [
+        ("", "Under way"),
+        ("victory", "Victory"),
+        ("unfinished", "Unfinished when the Season ended"),
+        ("left", "Left the Season before it ended"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="passages")
+    season = models.ForeignKey(Season, on_delete=models.CASCADE, related_name="passages")
+    joined_at = models.DateTimeField()
+    closed_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.CharField(max_length=12, choices=OUTCOME_CHOICES, blank=True)
+    tasks_done = models.PositiveSmallIntegerField(null=True, blank=True)
+    tasks_total = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["joined_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "season"], name="one_life_compass_passage_per_season"),
+        ]
+
+    def __str__(self):
+        return f"{self.project} in {self.season}"
+
+
 class ProjectTask(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks")
@@ -324,6 +359,15 @@ class WeeklyMainFocus(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="life_compass_weekly_main_focuses",
+    )
+    # The Season the week was set in. A Project can later sail on into the next
+    # Season, so reading the week through project.season would move it there too.
+    season = models.ForeignKey(
+        Season,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="main_focuses",
     )
     week_start = models.DateField()
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="weekly_focuses")

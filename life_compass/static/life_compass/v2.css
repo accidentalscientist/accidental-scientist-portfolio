@@ -28,6 +28,8 @@
   --brass: var(--bronze);
   --sea: var(--aegean);
   --seal: var(--terracotta);
+  /* Irreversible actions only. Kept apart from terracotta, which means a crossing. */
+  --warn: #8a2335;
   color-scheme: light;
 }
 
@@ -44,6 +46,7 @@ html[data-theme="dusk"] {
   --terracotta: #e06c58;
   --olive: #9aae77;
   --bronze: #d3ab57;
+  --warn: #f29aa8;
   --shadow: 0 18px 48px rgba(0, 0, 0, .28);
   color-scheme: dark;
 }
@@ -381,8 +384,8 @@ html[data-theme="dusk"] .lc-page-heading--today { background-image: linear-gradi
 .lc-filter-row { flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .lc-filter-row button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
 .lc-filter-row button[aria-pressed="true"] { color: #fff7ef; border-color: var(--navy-soft); background: var(--navy-soft); }
-.lc-project-board { display: grid; grid-template-columns: repeat(4, minmax(210px, 1fr)); gap: 12px; align-items: start; }
-.lc-project-column { min-height: 420px; padding: 12px; border: 1px solid color-mix(in srgb, var(--line) 68%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--paper-soft) 42%, transparent); }
+.lc-project-board { display: grid; grid-template-columns: repeat(4, minmax(210px, 1fr)); gap: 12px; align-items: stretch; }
+.lc-project-column { min-height: 0; padding: 12px; border: 1px solid color-mix(in srgb, var(--line) 68%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--paper-soft) 42%, transparent); }
 .lc-project-column-heading { display: flex; justify-content: space-between; margin-bottom: 12px; padding: 2px 4px 9px; border-bottom: 1px solid var(--line); }
 .lc-project-column-heading strong { color: var(--navy); font-family: var(--serif); }
 .lc-project-stack { display: grid; gap: 9px; }
@@ -491,7 +494,7 @@ html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90de
 .lc-season-sidebar::-webkit-scrollbar-track { border-radius: 4px; background: color-mix(in srgb, var(--line) 26%, transparent); }
 .lc-season-sidebar::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--bronze) 45%, transparent); }
 .lc-season-calendar { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.lc-season-calendar .lc-cal-grid { flex: 1; grid-auto-rows: minmax(46px, 1fr); }
+.lc-season-calendar .lc-cal-grid { flex: 1; grid-template-rows: auto; grid-auto-rows: minmax(46px, 1fr); }
 .lc-season-calendar .lc-cal-day { min-height: 0; }
 .lc-side-focus { padding: 8px 10px; border-left: 3px solid var(--line); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--paper-soft) 40%, transparent); }
 .lc-side-focus.is-main { border-left-color: var(--terracotta); }
@@ -529,7 +532,18 @@ html[data-theme="dusk"] .lc-season-hero { background-image: linear-gradient(90de
 /* ---- Season tabs + Victory ---- */
 /* ---- Victory: the distance stated once, then what remains and what is won ---- */
 .lc-victory-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 900px) { .lc-victory-grid { grid-template-columns: 1fr; } }
+.lc-victory-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+/* One column on narrow screens, interleaved back into reading order: what remains, pace, completed, bearings, wake, ending. */
+@media (max-width: 900px) {
+  .lc-victory-grid { grid-template-columns: 1fr; }
+  .lc-victory-col { display: contents; }
+  .lc-victory-col:first-child > :nth-child(1) { order: 1; }
+  .lc-victory-col:last-child > :nth-child(1) { order: 2; }
+  .lc-victory-col:first-child > :nth-child(2) { order: 3; }
+  .lc-victory-col:last-child > :nth-child(2) { order: 4; }
+  .lc-victory-col:first-child > :nth-child(3) { order: 5; }
+  .lc-victory-col:last-child > :nth-child(3) { order: 6; }
+}
 .lc-vic-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 32px; align-items: center; margin-bottom: 12px; }
 .lc-vic-head-main { min-width: 0; flex: 1 1 320px; }
 .lc-vic-state { margin: 4px 0 4px; font-family: var(--serif); font-size: clamp(1.35rem, 2.4vw, 1.9rem); line-height: 1.15; color: var(--navy); }
@@ -584,6 +598,29 @@ html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, 
 .lc-ambition-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .lc-ambition-card { min-height: 200px; padding: 20px; border: 1px solid var(--line); border-top: 3px solid var(--aegean); border-radius: var(--radius); background: var(--paper-strong); }
 .lc-ambition-card p { color: var(--muted); }
+/* An Ambition reads as name, one line on what it is, then numbered points. */
+.lc-amb-sub { margin: 6px 0 0; color: var(--ink); font-size: .95rem; line-height: 1.5; }
+.lc-amb-sub.is-empty { color: var(--muted); font-style: italic; }
+.lc-amb-points { counter-reset: amb; display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.lc-amb-points li { counter-increment: amb; display: grid; grid-template-columns: 1.7em minmax(0, 1fr); column-gap: 10px; align-items: baseline; }
+.lc-amb-points li::before { content: counter(amb); grid-row: span 2; display: grid; place-items: center; width: 1.7em; height: 1.7em; border: 1px solid color-mix(in srgb, var(--bronze) 60%, var(--line)); border-radius: 50%; color: var(--bronze); font-family: var(--mono); font-size: .68rem; }
+.lc-amb-points strong { color: var(--navy); font-family: var(--serif); font-size: 1rem; font-weight: 700; }
+.lc-amb-points span { color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.lc-amb-points.is-compact { gap: 5px; margin-top: 10px; }
+.lc-amb-points.is-compact strong { font-size: .9rem; }
+.lc-amb-description { margin-top: 12px; }
+/* The closing snapshot: one row per Project, name, count, a thin bar, and its fate. */
+.lc-evidence ul { display: grid; gap: 7px; margin: 8px 0 0; padding: 0; list-style: none; }
+.lc-evidence li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; align-items: baseline; }
+.lc-ev-name { color: var(--ink); font-family: var(--serif); font-size: .92rem; font-weight: 700; line-height: 1.25; }
+.lc-ev-count { color: var(--muted); font-family: var(--mono); font-size: .7rem; }
+.lc-ev-bar { grid-column: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--line) 70%, transparent); overflow: hidden; }
+.lc-ev-bar i { display: block; height: 100%; background: var(--terracotta); }
+.lc-ev-state { grid-column: 2; color: var(--muted); font-family: var(--mono); font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; }
+.lc-evidence li.is-won .lc-ev-bar i { background: var(--olive); }
+.lc-evidence li.is-won .lc-ev-state { color: var(--olive); }
+.lc-dialog-heading-tools { display: flex; gap: 8px; align-items: center; flex: none; }
+.lc-dialog-heading .lc-secondary-button { width: auto; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-weight: 650; }
 .lc-ambition-stats { display: flex; gap: 14px; margin-top: 22px; color: var(--aegean); font-size: .72rem; }
 .lc-season-archive { display: flex; gap: 12px; overflow-x: auto; padding: 2px 2px 14px; scroll-snap-type: x mandatory; }
 .lc-season-archive-card { min-width: 270px; max-width: 320px; min-height: 300px; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); background: var(--paper-strong); text-align: left; cursor: pointer; scroll-snap-align: start; }
@@ -710,6 +747,27 @@ html[data-theme="dusk"] .lc-map-hero { background-image: linear-gradient(90deg, 
   .lc-calendar-day { min-height: 42px; }
   .lc-map-hero { min-height: 300px; padding: 24px; }
   .lc-ambition-grid { grid-template-columns: 1fr; }
+
+  /* Phone pass (Xiaomi 15T, 412 CSS px). The band pins its filter row to its
+     floor with room for one line; on a phone the row wraps and ran over the
+     title (Map) and the flow line (Projects). Here it simply follows the text. */
+  /* Scoped under .lc-band so they outrank the band's own rules, which come
+     later in this file. */
+  .lc-band .lc-band-body { width: 100%; padding-bottom: 0; }
+  .lc-band .lc-band-foot { position: static; margin-top: 12px; }
+  .lc-band .lc-band-side { width: 100%; flex-basis: auto; }
+  .lc-band .lc-filter-row button { padding: 6px 12px; font-size: .74rem; }
+
+  /* A Task's name gets the full width; its controls sit on their own line. */
+  .lc-task-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; }
+  .lc-task-actions { grid-column: 2; justify-content: space-between; width: 100%; }
+
+  /* Calendar cells: the date stays top-left, the crossing moves to the
+     bottom-right corner instead of sitting on the number. */
+  .lc-cal-day { padding: 3px 4px; font-size: .62rem; }
+  .lc-cal-day.is-needle::after,
+  .lc-cal-grid.is-compact .lc-cal-day.is-needle::after { left: auto; right: 3px; top: auto; bottom: 1px; transform: none; font-size: 1.45rem; }
+  .lc-cal-week { grid-template-columns: repeat(7, minmax(0, 1fr)) 26px; gap: 2px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -813,7 +871,7 @@ button.lc-band-meta:hover { color: #fdf5e4; text-decoration: underline; text-und
 .lc-advanced-row:last-child { margin-bottom: 0; }
 .lc-advanced-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; font-size: .78rem; }
 
-.lc-month-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 26px; gap: 9px; align-items: center; width: 100%; margin-bottom: 4px; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; text-align: left; }
+.lc-month-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 46px; gap: 9px; align-items: center; width: 100%; margin-bottom: 4px; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; text-align: left; }
 .lc-month-row:hover { background: color-mix(in srgb, var(--aegean) 8%, transparent); }
 .lc-month-label { color: var(--muted); font-family: var(--mono); font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; }
 .lc-month-value { color: var(--muted); font-size: .72rem; font-variant-numeric: tabular-nums; text-align: right; }
@@ -944,7 +1002,7 @@ html[data-theme="dusk"] .lc-panel, html[data-theme="dusk"] .lc-route-card, html[
 .lc-cmp-foot { display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--mono); font-size: .6rem; color: var(--muted); }
 /* months of consistency */
 .lc-month-rows { display: grid; gap: 7px; }
-.lc-month-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 26px; gap: 10px; align-items: center; width: 100%; padding: 4px 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
+.lc-month-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 46px; gap: 10px; align-items: center; width: 100%; padding: 4px 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
 .lc-month-row:hover { border-color: color-mix(in srgb, var(--bronze) 40%, transparent); background: color-mix(in srgb, var(--bronze) 8%, transparent); }
 .lc-month-row.is-current { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 12%, transparent); }
 .lc-month-row.is-current .lc-month-lab { color: var(--navy); }
@@ -952,6 +1010,8 @@ html[data-theme="dusk"] .lc-panel, html[data-theme="dusk"] .lc-route-card, html[
 .lc-month-track { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 42%, transparent); }
 .lc-month-track i { display: block; height: 100%; border-radius: 4px; background: var(--bronze); }
 .lc-month-row b { font-family: var(--mono); font-size: .8rem; text-align: right; color: var(--navy); font-variant-numeric: tabular-nums; }
+/* "9/30": the count, then the days it is out of, quieter */
+.lc-month-row b small, .lc-month-value small { color: var(--muted); font-size: .85em; font-weight: 400; }
 
 /* ---- Map: Seasons as full-width rows ---- */
 /* ---- Map: Seasons as full-width rows ---- */
@@ -992,7 +1052,9 @@ html[data-theme="dusk"] .lc-panel, html[data-theme="dusk"] .lc-route-card, html[
 .lc-project-card.is-selected { border-color: var(--bronze); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bronze) 34%, transparent); }
 
 /* ---- The selected Project, read beneath the board ---- */
-.lc-project-detail-panel { margin-top: 14px; }
+.lc-project-detail-panel { margin-top: 14px; scroll-margin-top: 84px; }
+.lc-project-detail-panel [data-detail-title]:focus { outline: none; }
+@media (max-width: 760px) { .lc-project-detail-panel { scroll-margin-top: 112px; } }
 .lc-project-detail-panel.is-empty { padding: 14px 16px; border: 1px dashed color-mix(in srgb, var(--line) 85%, transparent); border-radius: var(--radius); background: transparent; }
 .lc-project-detail-panel.is-empty .lc-guidance { margin: 0; }
 .lc-project-detail-panel.is-open { border-left: 4px solid var(--aegean); }
@@ -1128,6 +1190,12 @@ details.lc-vic-row summary:hover .lc-vic-name { color: var(--terracotta-dark); }
 .lc-band-action { align-self: flex-start; padding: 7px 16px; border: 1px solid rgba(231, 197, 132, .6); border-radius: 999px; color: #f4d9a6; background: rgba(9, 20, 28, .3); font-family: var(--mono); font-size: .6rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
 .lc-band-action:hover { color: #14212b; border-color: #e7c584; background: #e7c584; }
 /* A deliberate but quiet exit: never as loud as the work it interrupts. */
+/* Ending a Season early is the one action that cannot be undone, so it is a real
+   button at the foot of the Season ledger, not a caption on the artwork. */
+.lc-ledger-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.lc-ledger-end p { margin: 0; color: var(--muted); font-size: .82rem; }
+.lc-warn-button { min-height: 40px; padding: 8px 16px; border: 1px solid var(--warn); border-radius: 999px; color: var(--warn); background: transparent; font: 600 .9rem/1.2 var(--sans); cursor: pointer; transition: color .15s, background .15s; }
+.lc-warn-button:hover, .lc-warn-button:focus-visible { color: var(--paper-strong); background: var(--warn); }
 .lc-band-quiet { align-self: flex-start; padding: 2px 0; border: 0; border-bottom: 1px dotted rgba(244, 217, 166, .45); color: rgba(244, 217, 166, .78); background: transparent; font-family: var(--mono); font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
 .lc-band-quiet:hover, .lc-band-quiet:focus-visible { color: #f4d9a6; border-bottom-style: solid; }
 .lc-season-menu { position: relative; display: grid; gap: 2px; }
@@ -1212,3 +1280,42 @@ details.lc-vic-row summary:hover .lc-vic-name { color: var(--terracotta-dark); }
 .lc-danger-confirm input { width: 100%; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--terracotta) 45%, var(--line)); border-radius: 8px; color: var(--ink); background: var(--paper); font: inherit; }
 .lc-danger-button { padding: 9px 16px; border: 1px solid var(--terracotta-dark); border-radius: 999px; color: #fff7ef; background: var(--terracotta-dark); font-weight: 650; cursor: pointer; }
 .lc-danger-button[disabled] { border-color: var(--line); color: var(--muted); background: transparent; cursor: not-allowed; }
+
+/* ---- A Project's line through the Seasons ---- */
+/* The note a Project keeps once an earlier Season ended with it unfinished. */
+.lc-carried-tag { display: inline-flex; align-items: center; gap: 6px; justify-self: start; width: fit-content; margin: 2px 0 6px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--bronze) 45%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--bronze) 10%, var(--paper-strong)); color: var(--ink); font-family: var(--mono); font-size: .62rem; letter-spacing: .04em; }
+.lc-carried-tag::before { content: "↪"; color: var(--bronze); }
+.lc-passage { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.lc-passage .lc-label { margin: 0 0 8px; }
+.lc-passage-line { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.lc-passage-line li { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 2px 12px; padding: 6px 0 6px 18px; font-size: .82rem; }
+.lc-passage-line li::before { content: ""; position: absolute; left: 3px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--paper-strong); border: 1.5px solid var(--aegean); }
+.lc-passage-line li + li::after { content: ""; position: absolute; left: 6px; top: -6px; height: 18px; border-left: 1.5px solid var(--line); }
+.lc-passage-line li.is-victory::before { background: var(--terracotta); border-color: var(--terracotta); }
+.lc-passage-line li.is-unfinished::before { border-color: var(--bronze); background: color-mix(in srgb, var(--bronze) 30%, var(--paper-strong)); }
+.lc-passage-line li.is-open::before { background: var(--aegean); }
+.lc-passage-line b { color: var(--navy); font-weight: 700; }
+.lc-passage-line span { color: var(--muted); font-family: var(--mono); font-size: .68rem; align-self: center; }
+.lc-passage-line em { grid-column: 2; color: var(--ink); font-style: normal; }
+.lc-passage-moves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
+
+/* ---- Bring Projects aboard ---- */
+.lc-aboard-dialog { width: min(560px, calc(100vw - 24px)); }
+.lc-aboard-groups { display: grid; gap: 12px; max-height: min(52vh, 460px); overflow: auto; padding-right: 2px; }
+.lc-aboard-group { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; }
+.lc-aboard-group legend { display: flex; justify-content: space-between; width: 100%; margin-bottom: 4px; padding: 0; color: var(--aegean); font-family: var(--mono); font-size: .64rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+.lc-aboard-group legend span { color: var(--muted); }
+.lc-dialog .lc-aboard-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-strong); color: var(--ink); font-weight: 400; cursor: pointer; }
+.lc-aboard-row:has(input:checked) { border-color: color-mix(in srgb, var(--aegean) 55%, var(--line)); background: color-mix(in srgb, var(--aegean) 7%, var(--paper-strong)); }
+.lc-aboard-row input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--aegean); }
+.lc-aboard-row strong { display: block; color: var(--navy); font-size: .86rem; }
+.lc-aboard-row small { display: block; margin-top: 2px; color: var(--muted); font-size: .72rem; }
+
+/* Where each unfinished Project of an ended Season went */
+.lc-carry-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lc-carry-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--paper-soft) 60%, transparent); font-size: .8rem; }
+.lc-carry-list b { color: var(--navy); }
+.lc-carry-list span { color: var(--muted); font-family: var(--mono); font-size: .66rem; text-align: right; }
+
+/* The Seasons line sits under the Tasks in the Project detail, so the two columns end together. */
+.lc-detail-tasks .lc-passage { margin-top: 14px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-bottom: 0; }

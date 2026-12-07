@@ -1,8 +1,12 @@
+import * as M from "./measures.js?v=20261208e";
+
 const body = document.body;
 const apiUrl = body.dataset.apiUrl;
 const authenticated = body.dataset.authenticated === "true";
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
-const demoStorageKey = "lifeCompass.v2.publicDemo";
+// Versioned: a demo saved before its data changed shape is dropped, not replayed.
+const demoStorageKey = "lifeCompass.v2.publicDemo.3";
+["lifeCompass.v2.publicDemo", "lifeCompass.v2.publicDemo.2"].forEach(key => localStorage.removeItem(key));
 const appearanceStorageKey = "lifeCompass.v2.appearance";
 const MAX_PROJECT_TASKS = 9;
 
@@ -34,6 +38,8 @@ const fmtMoment = value => value ? new Intl.DateTimeFormat("en-AU", {timeZone: "
 const eventSydneyDate = value => new Intl.DateTimeFormat("en-CA", {timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date(value));
 const projectById = id => state.projects.find(project => project.id === id);
 const seasonById = id => state.seasons.find(season => season.id === id);
+// No Season, or only one that has closed: free to join the crossing under way.
+const withoutOpenSeason = project => !project.season_id || seasonById(project.season_id)?.status === "closed";
 const ambitionById = id => state.ambitions.find(ambition => ambition.id === id);
 const tasksForProject = id => state.tasks.filter(task => task.project_id === id);
 const completedTasksForProject = id => tasksForProject(id).filter(task => task.completed_at);
@@ -42,6 +48,13 @@ const activeSeason = () => state.seasons.find(season => season.status === "activ
 const lastClosedSeason = () => [...state.seasons].filter(season => season.status === "closed").sort((a, b) => b.end_date.localeCompare(a.end_date))[0] || null;
 const isArchived = ambition => ambition?.status === "retired";
 const projectLabel = id => projectById(id)?.title || "Unassigned Project";
+// A Project's time in each Season it has sailed in, oldest first.
+const passagesFor = id => (state.passages || []).filter(passage => passage.project_id === id)
+  .sort((a, b) => (a.joined_at || "").localeCompare(b.joined_at || ""));
+// The last earlier Season that ended with this Project unfinished, if any.
+const carriedFrom = project => passagesFor(project.id)
+  .filter(passage => passage.outcome === "unfinished" && passage.season_id !== project.season_id).at(-1) || null;
+const seasonShort = season => season ? `Season ${season.sequence}` : "an earlier Season";
 
 function showToast(message, error = false) {
   const toast = qs("[data-toast]");
@@ -189,9 +202,61 @@ async function act(action, data = {}) {
   renderAll();
 }
 
+/* ---- The demo's copy of the server's Season rules (views._set_project_season,
+   _close_season and _take_aboard), so a Project's passages read the same here. */
+function demoClosePassage(project, season, outcome, at) {
+  state.passages = state.passages || [];
+  let passage = state.passages.find(item => item.project_id === project.id && item.season_id === season.id);
+  if (!passage) { passage = {project_id: project.id, season_id: season.id, joined_at: at}; state.passages.push(passage); }
+  const tasks = tasksForProject(project.id);
+  Object.assign(passage, {closed_at: at, outcome, tasks_done: tasks.filter(task => task.completed_at).length, tasks_total: tasks.length});
+}
+
+function demoSetSeason(project, season, at) {
+  state.passages = state.passages || [];
+  const previous = seasonById(project.season_id);
+  if (previous && previous.id !== season?.id) {
+    if (previous.status === "active") demoClosePassage(project, previous, "left", at);
+    else if (previous.status === "draft") state.passages = state.passages.filter(item => !(item.project_id === project.id && item.season_id === previous.id));
+  }
+  project.season_id = season?.id || null;
+  if (!season) return;
+  const passage = state.passages.find(item => item.project_id === project.id && item.season_id === season.id);
+  if (!passage) state.passages.push({project_id: project.id, season_id: season.id, joined_at: at, closed_at: null, outcome: "", tasks_done: null, tasks_total: null});
+  else if (passage.closed_at && season.status !== "closed") Object.assign(passage, {closed_at: null, outcome: "", tasks_done: null, tasks_total: null});
+}
+
+function demoBringAboard(season, project, at) {
+  if (project.state === "victory") throw new Error(`${project.title} is a Victory. Its record stays where it was won.`);
+  demoSetSeason(project, season, at);
+  if (season.status === "active") project.state = "on_course";
+}
+
+function demoTakeAboard(season, at, projectIds) {
+  const unfinished = state.projects.filter(project => project.state === "on_course" && withoutOpenSeason(project));
+  const planned = state.projects.filter(project => project.season_id === season.id);
+  if (!Array.isArray(projectIds)) {
+    unfinished.forEach(project => demoSetSeason(project, season, at));
+    planned.forEach(project => demoBringAboard(season, project, at));
+    return;
+  }
+  const chosen = new Set(projectIds);
+  state.projects.filter(project => chosen.has(project.id)).forEach(project => demoBringAboard(season, project, at));
+  [...unfinished, ...planned].filter(project => !chosen.has(project.id)).forEach(project => {
+    if (project.season_id === season.id) demoSetSeason(project, null, at);
+    if (project.state === "on_course") project.state = "to_revisit";
+  });
+}
+
 function applyDemoAction(action, data) {
   const now = new Date().toISOString();
   if (action === "save_profile") state.profile = {...state.profile, ...data};
+  if (action === "update_ambition") {
+    const ambition = ambitionById(data.ambition_id);
+    if (!ambition) throw new Error("That Ambition could not be found.");
+    if (!(data.title || "").trim()) throw new Error("An Ambition needs a title.");
+    Object.assign(ambition, {title: data.title.trim(), description: data.description || ""});
+  }
   if (action === "create_ambition") state.ambitions.push({id: crypto.randomUUID(), title: data.title, description: data.description || "", status: "active"});
   if (action === "delete_ambition") {
     const ambition = state.ambitions.find(item => item.id === data.ambition_id);
@@ -209,6 +274,7 @@ function applyDemoAction(action, data) {
       const plotted = new Set(state.seasons.filter(season => season.ambition_id === ambition.id && season.status === "draft").map(season => season.id));
       state.seasons = state.seasons.filter(season => !plotted.has(season.id));
       state.projects.forEach(project => { if (plotted.has(project.season_id)) project.season_id = null; });
+      state.passages = (state.passages || []).filter(passage => !plotted.has(passage.season_id));
     }
     ambition.status = action === "archive_ambition" ? "retired" : "active";
   }
@@ -217,6 +283,8 @@ function applyDemoAction(action, data) {
     if (!season || season.status !== "active") throw new Error("Only the Season under way can be ended.");
     season.end_date = todayIso() > season.start_date ? todayIso() : season.start_date;
     season.status = "closed";
+    state.projects.filter(project => project.season_id === season.id)
+      .forEach(project => demoClosePassage(project, season, project.state === "victory" ? "victory" : "unfinished", now));
     state.wake.unshift({id: crypto.randomUUID(), event_type: "season_closed", occurred_at: now, title: season.name || `Season ${season.sequence}`, project_id: null, metadata: {season_id: season.id, reason: "ended_early"}});
   }
   if (action === "save_closing_reflection") {
@@ -228,8 +296,30 @@ function applyDemoAction(action, data) {
     const season = seasonById(data.season_id);
     if (!season || season.status !== "draft") throw new Error("Only the plotted Horizon can be begun.");
     if (activeSeason()) throw new Error("Close the current Season formally before beginning another one.");
+    if (season.end_date < todayIso()) throw new Error("This Horizon's hard end has already passed. Plot a new Season instead.");
+    if (season.start_date > todayIso()) {
+      // setting sail early keeps the Season's planned length, as on the server
+      const length = Math.round((parseDate(season.end_date) - parseDate(season.start_date)) / 86400000);
+      season.start_date = todayIso();
+      season.end_date = dateIso(addDays(parseDate(todayIso()), length));
+    }
     season.status = "active";
-    state.projects.forEach(project => { if (project.state === "on_course" && (!project.season_id || seasonById(project.season_id)?.status === "closed")) project.season_id = season.id; });
+    demoTakeAboard(season, now, data.project_ids);
+  }
+  if (action === "bring_aboard") {
+    const season = seasonById(data.season_id);
+    if (!season || season.status === "closed") throw new Error("Projects can join the Season under way or the Horizon, not one that has ended.");
+    const projects = state.projects.filter(project => (data.project_ids || []).includes(project.id));
+    if (!projects.length) throw new Error("Choose at least one Project to bring aboard.");
+    projects.forEach(project => demoBringAboard(season, project, now));
+  }
+  if (action === "release_project") {
+    const project = projectById(data.project_id);
+    if (!project) throw new Error("Project not found.");
+    if (project.state === "victory") throw new Error("A Victory stays in the Season where it was won.");
+    if (!project.season_id || seasonById(project.season_id)?.status === "closed") throw new Error("This Project is not in a Season under way or planned.");
+    demoSetSeason(project, null, now);
+    if (project.state === "on_course") project.state = "to_revisit";
   }
   if (action === "create_season") {
     if (data.status === "active" && state.seasons.some(season => season.status === "active")) throw new Error("Close the current Season formally before beginning another one.");
@@ -237,16 +327,19 @@ function applyDemoAction(action, data) {
     const season = {id: crypto.randomUUID(), sequence: state.seasons.length + 1, ambition_title: ambitionById(data.ambition_id)?.title || "", closing_reflection: "", completion_evidence: [], ...data};
     state.seasons.push(season);
     // beginning a crossing takes aboard the Projects already On Course, including any left unfinished by a closed Season
-    if (season.status === "active") state.projects.forEach(project => { if (project.state === "on_course" && (!project.season_id || seasonById(project.season_id)?.status === "closed")) project.season_id = season.id; });
+    if (season.status === "active") demoTakeAboard(season, now, data.project_ids);
   }
   if (action === "create_project") {
-    const season = seasonById(data.season_id);
-    const ambitionId = season?.ambition_id || data.ambition_id || null;
+    const season = data.season_id ? seasonById(data.season_id) : null;
+    if (data.season_id && !season) throw new Error("That Season could not be found.");
+    if (season?.status === "closed") throw new Error("That Season has closed. Plot the Project into the current Season or the Horizon.");
+    const ambitionId = data.ambition_id || season?.ambition_id || null;
     if (!ambitionId) throw new Error("Every Project belongs to an Ambition. Choose one.");
     const {tasks = [], ...projectData} = data;
     // a plotted Project is always an Idea; the other states are earned later
-    const project = {id: crypto.randomUUID(), completed_at: null, thesis: "", finish_line: "", evidence: "", ...projectData, ambition_id: ambitionId, state: "idea"};
+    const project = {id: crypto.randomUUID(), completed_at: null, thesis: "", finish_line: "", evidence: "", ...projectData, ambition_id: ambitionId, state: "idea", season_id: null};
     state.projects.push(project);
+    if (season) demoSetSeason(project, season, now);
     tasks.slice(0, MAX_PROJECT_TASKS).forEach(title => state.tasks.push({id: crypto.randomUUID(), project_id: project.id, title, description: "", completed_at: null}));
   }
   if (action === "set_project_state") {
@@ -255,7 +348,8 @@ function applyDemoAction(action, data) {
       if (data.state === "victory" && (!tasksForProject(project.id).length || tasksForProject(project.id).some(task => !task.completed_at))) throw new Error("Complete every required Task before declaring Project Victory.");
       project.state = data.state;
       project.completed_at = data.state === "victory" ? now : null;
-      if (data.state === "on_course" && !project.season_id && activeSeason()) project.season_id = activeSeason().id;
+      if (data.state === "on_course" && withoutOpenSeason(project) && activeSeason()) demoSetSeason(project, activeSeason(), now);
+      else if (["idea", "to_revisit"].includes(data.state) && seasonById(project.season_id)?.status === "active") demoSetSeason(project, null, now);
       if (data.state === "victory") state.wake.unshift({id: crypto.randomUUID(), event_type: "project_victory", occurred_at: now, title: project.title, project_id: project.id, metadata: {}});
     }
   }
@@ -288,10 +382,10 @@ function applyDemoAction(action, data) {
     const season = activeSeason();
     if (!season) throw new Error("Begin a Season before setting a Main Focus.");
     if (!project || project.state !== "on_course") throw new Error("Choose one On Course Project from the active Season.");
-    if (!project.season_id) project.season_id = season.id;
+    if (withoutOpenSeason(project)) demoSetSeason(project, season, now);
     else if (project.season_id !== season.id) throw new Error("That Project belongs to a different Season.");
     state.main_focus = {week_start: dateIso(startOfWeek(new Date())), project_id: data.project_id, finish_line: project?.finish_line || project?.title || "", completed_at: null};
-    state.main_focus_history = [...(state.main_focus_history || []), {...state.main_focus, project_title: projectLabel(data.project_id), season_id: projectById(data.project_id)?.season_id || null}];
+    state.main_focus_history = [...(state.main_focus_history || []), {...state.main_focus, project_title: projectLabel(data.project_id), season_id: season.id}];
   }
   if (action === "save_season_bearings") {
     const season = seasonById(data.season_id);
@@ -354,32 +448,16 @@ function setView(view) {
   history.replaceState(null, "", `#${view}`);
 }
 
-function needleDates() {
-  return new Set(state.wake.filter(event => event.event_type === "task_completed").map(event => eventSydneyDate(event.occurred_at)));
-}
+// Marked days, the Season clock and every rate come from measures.js, so each
+// view reads the same figure.
+const needleDates = () => M.crossedDates(state);
 
 function healthDates() {
   return new Set((state.health_focus?.entries || []).filter(entry => Number(entry.value) > 0).map(entry => entry.date));
 }
 
-function weekCompletionsForDate(iso) {
-  const weekStart = dateIso(startOfWeek(parseDate(iso)));
-  return {
-    main: (state.main_focus_history || []).some(focus => focus.week_start === weekStart && focus.completed_at),
-    health: (state.health_focus_history || []).some(focus => focus.week_start === weekStart && focus.completed_at),
-  };
-}
-
-function seasonFocusStats(season) {
-  const main = (state.main_focus_history || []).filter(focus => focus.season_id === season.id);
-  const health = (state.health_focus_history || []).filter(focus => focus.season_id === season.id);
-  return {
-    mainComplete: main.filter(focus => focus.completed_at).length,
-    mainTotal: main.length,
-    healthComplete: health.filter(focus => focus.completed_at).length,
-    healthTotal: health.length,
-  };
-}
+const weekCompletionsForDate = iso => M.weekKept(state, dateIso(startOfWeek(parseDate(iso))));
+const seasonFocusStats = season => M.seasonFocusStats(state, season);
 
 function bindDialogOpeners(root) {
   qsa("[data-open-dialog]", root).forEach(button => button.addEventListener("click", () => {
@@ -441,11 +519,7 @@ function renderMonthPanel() {
   const target = qs("[data-month-panel]");
   if (!target) return;
   const ref = parseDate(todayIso());
-  const needles = needleDates();
-  const daysInMonth = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
-  const elapsed = ref.getDate();
-  let marked = 0;
-  for (let day = 1; day <= elapsed; day += 1) marked += needles.has(dateIso(new Date(ref.getFullYear(), ref.getMonth(), day, 12))) ? 1 : 0;
+  const {marked, sofar: elapsed} = M.monthMarks(state, ref.getFullYear(), ref.getMonth(), todayIso());
 
   const season = activeSeason();
   const effort = season ? effortByProject(season) : [];
@@ -662,8 +736,11 @@ function renderTodayTasks() {
   if (tallyEl) tallyEl.innerHTML = `${done}<span> / ${tasks.length}</span>`;
   const verdictEl = qs("[data-day-verdict]");
   if (verdictEl) {
-    verdictEl.textContent = done ? "the day is earned" : "the day is not yet earned";
-    verdictEl.classList.toggle("is-earned", done > 0);
+    // A day is earned by any Project Task crossed today, the same test the Wake,
+    // the tape and the calendar use.
+    const earned = M.dayEarned(state, todayIso());
+    verdictEl.textContent = earned ? "the day is earned" : "the day is not yet earned";
+    verdictEl.classList.toggle("is-earned", earned);
   }
   const watchButton = qs(".lc-work-tally [data-begin-watch]");
   if (watchButton) {
@@ -714,15 +791,6 @@ function bindHoldButton(button, callback, duration = 1250) {
   button.addEventListener("blur", cancel);
 }
 
-function longestNeedleRun(needleSet, upto, window = 90) {
-  let best = 0;
-  let run = 0;
-  for (let offset = window; offset >= 0; offset -= 1) {
-    if (needleSet.has(dateIso(addDays(upto, -offset)))) { run += 1; best = Math.max(best, run); }
-    else run = 0;
-  }
-  return best;
-}
 
 /* One day on the tape. */
 function tapeDayHtml(day, needles, health, narrow, startsWeek = false) {
@@ -772,13 +840,14 @@ function renderChain() {
     + `</div>`;
 
 
-  let run = 0;
-  for (let cursor = new Date(today); needles.has(dateIso(cursor)); cursor = addDays(cursor, -1)) run += 1;
-  const best = longestNeedleRun(needles, today);
+  const run = M.currentRun(state, todayIso());
+  // the same longest run the Season and Victory views show, when a Season is under way
+  const season = activeSeason();
+  const best = season ? M.seasonMeasures(state, season, todayIso()).longest : M.longestRun(state, todayIso());
   const count = qs("[data-chain-count]");
   if (count) count.textContent = `${run} day${run === 1 ? "" : "s"}`;
   const meta = qs("[data-chain-meta]");
-  if (meta) meta.textContent = `${crossed} crossing${crossed === 1 ? "" : "s"} in 14 days · longest run ${best}`;
+  if (meta) meta.textContent = `${crossed} crossing${crossed === 1 ? "" : "s"} in 14 days · longest run ${best}${season ? " this Season" : ""}`;
 }
 
 const WATCH_MS = 50 * 60000;
@@ -877,7 +946,15 @@ function bindProjectCards(root = document) {
       selectedProject = selectedProject === button.dataset.projectCard ? null : button.dataset.projectCard;
       editingProjectRecord = null;
       renderProjects();
-      if (selectedProject) qs("[data-project-detail-panel]")?.scrollIntoView({behavior: "smooth", block: "nearest"});
+      // The record opens beneath the board, usually below the fold, so bring it to
+      // the top of the view and move focus to its title. "nearest" left it out of
+      // sight whenever the board filled the screen. The jump is instant: smooth
+      // scrolling does not reliably settle here (see the calendar's notes).
+      const panel = selectedProject && qs("[data-project-detail-panel]");
+      if (panel) {
+        panel.scrollIntoView({behavior: "instant", block: "start"});
+        qs("[data-detail-title]", panel)?.focus({preventScroll: true});
+      }
     });
   });
 }
@@ -939,8 +1016,12 @@ function renderProjects() {
   const states = [
     ["idea", "Ideas"], ["on_course", "On Course"], ["victory", "Victories"], ["to_revisit", "To Revisit"],
   ];
+  // Ideas and To Revisit are the backlog: they belong to no crossing yet, or have
+  // left one, so the Season filter never hides them. It narrows only the Projects
+  // a Season actually carried: On Course and Victories.
+  const backlog = new Set(["idea", "to_revisit"]);
   let projects = [...state.projects];
-  if (currentProjectSeason !== "all") projects = projects.filter(project => project.season_id === currentProjectSeason);
+  if (currentProjectSeason !== "all") projects = projects.filter(project => backlog.has(project.state) || project.season_id === currentProjectSeason);
   const board = qs("[data-project-board]");
   const labels = Object.fromEntries(states);
 
@@ -1028,7 +1109,7 @@ function renderProjectDetail() {
   target.innerHTML = `<div class="lc-detail-grid">
       <div class="lc-detail-main ${editing ? "is-editing" : ""}">
         <p class="lc-kicker">${esc(project.state.replaceAll("_", " "))} &middot; ${esc(ambitionById(project.ambition_id)?.title || "No Ambition")}</p>
-        <h2>${esc(project.title)}</h2>
+        <h2 tabindex="-1" data-detail-title>${esc(project.title)}</h2>
         ${record}
         <div class="lc-project-detail-actions">
           ${project.state === "victory" ? `<span class="lc-completion-note">Victory is immutable. The Project remains in the record.</span>` : ""}
@@ -1055,8 +1136,9 @@ function renderProjectDetail() {
             + `<button type="button" class="lc-secondary-button lc-private-control" data-save-task="${task.id}">Save</button>`
             + `</div></div></details>`;
         }).join("") : `<div class="lc-empty">No Tasks yet.</div>`}
-        ${project.state !== "victory" && !atCap ? `<form class="lc-inline-add lc-private-control" data-add-task-form><input type="text" data-new-task placeholder="Add a required Task" maxlength="240" required><button type="submit" class="lc-secondary-button">Add</button></form>` : ""}
+        ${project.state !== "victory" && !atCap ? `<form class="lc-inline-add lc-private-control" data-add-task-form><input type="text" data-new-task placeholder="Add a required Task" aria-label="Add a required Task" maxlength="240" required><button type="submit" class="lc-secondary-button">Add</button></form>` : ""}
         ${atCap ? `<p class="lc-guidance">A Project holds at most ${MAX_PROJECT_TASKS} Tasks.</p>` : ""}
+        ${passageHtml(project)}
       </div>
     </div>`;
 
@@ -1072,6 +1154,19 @@ function renderProjectDetail() {
   });
   qsa("details.lc-detail-task", target).forEach(item => item.addEventListener("toggle", () => qsa("textarea", item).forEach(fitArea)));
 
+  qsa("[data-bring-into]", target).forEach(button => button.addEventListener("click", async () => {
+    const season = seasonById(button.dataset.bringInto);
+    try {
+      await act("bring_aboard", {season_id: season.id, project_ids: [project.id]});
+      showToast(`${project.title} ${season.status === "draft" ? "is planned for" : "has joined"} ${seasonShort(season)}.`);
+    } catch (error) { showToast(error.message, true); }
+  }));
+  qs("[data-release-project]", target)?.addEventListener("click", async () => {
+    try {
+      await act("release_project", {project_id: project.id});
+      showToast(`${project.title} is back in the backlog.`);
+    } catch (error) { showToast(error.message, true); }
+  });
   qs("[data-edit-record]", target)?.addEventListener("click", () => {
     editingProjectRecord = project.id;
     renderProjectDetail();
@@ -1143,12 +1238,11 @@ function projectStanding(project) {
   if (project.state === "victory") {
     return project.completed_at ? `Victory · ${relativeDays(project.completed_at)}` : "Victory";
   }
-  const last = state.wake
-    .filter(event => event.project_id === project.id && event.event_type === "task_completed")
-    .map(event => event.occurred_at).sort().pop();
+  // from the Project's own Tasks, so it can never read "Not yet begun" beside "1 of 2 tasks"
+  const last = M.lastAdvance(state, project.id);
   if (last) return `Advanced ${relativeDays(last)}`;
   if (project.state === "to_revisit") {
-    const from = seasonById(project.season_id);
+    const from = seasonById(passagesFor(project.id).at(-1)?.season_id) || seasonById(project.season_id);
     return from ? `Returned from Season ${from.sequence}` : "Returned to be revisited";
   }
   if (!tasksForProject(project.id).length) return "No Tasks yet";
@@ -1162,6 +1256,47 @@ function relativeDays(moment) {
   return `${days} days ago`;
 }
 
+// "Carried from Season 2 · 3/7 there": the note a Project keeps once an earlier
+// Season ended with it unfinished.
+function carriedTagHtml(project) {
+  const from = carriedFrom(project);
+  // only once it sails in a later Season; a Project set aside already says where it came from
+  if (!from || !project.season_id || project.state === "idea") return "";
+  const tally = from.tasks_total ? ` · ${from.tasks_done}/${from.tasks_total} there` : "";
+  return `<span class="lc-carried-tag" title="${esc(seasonShort(seasonById(from.season_id)))} ended with this Project unfinished">Carried from ${esc(seasonShort(seasonById(from.season_id)))}${tally}</span>`;
+}
+
+const PASSAGE_WORDS = {victory: "Victory", unfinished: "unfinished when it ended", left: "left before it ended", "": "sailing now"};
+
+// The Project's line through the Seasons, and where it can go next.
+function passageHtml(project) {
+  const passages = passagesFor(project.id);
+  const current = activeSeason();
+  const horizon = horizonSeason();
+  const home = seasonById(project.season_id);
+  const rows = passages.map(passage => {
+    const season = seasonById(passage.season_id);
+    if (!season) return "";
+    const word = season.status === "draft" ? "planned" : PASSAGE_WORDS[passage.outcome] ?? passage.outcome;
+    const tally = passage.tasks_total ? ` · ${passage.tasks_done} of ${passage.tasks_total} Tasks` : "";
+    return `<li class="is-${passage.outcome || (season.status === "draft" ? "planned" : "open")}"><b>${esc(seasonShort(season))}</b>`
+      + `<span>${fmtDate(season.start_date, {month: "short"})}–${fmtDate(season.end_date, {month: "short", year: "numeric"})}</span>`
+      + `<em>${esc(word)}${tally}</em></li>`;
+  }).join("");
+  const moves = [];
+  if (project.state !== "victory") {
+    if (current && project.season_id !== current.id) moves.push(`<button type="button" class="lc-secondary-button lc-private-control" data-bring-into="${current.id}">Bring into ${esc(seasonShort(current))}</button>`);
+    if (horizon && project.season_id !== horizon.id && home?.status !== "active") moves.push(`<button type="button" class="lc-text-button lc-private-control" data-bring-into="${horizon.id}">Plan for ${esc(seasonShort(horizon))}</button>`);
+    // leaving the Season under way is the "To Revisit" action beside the record
+    if (home?.status === "draft") moves.push(`<button type="button" class="lc-text-button lc-private-control" data-release-project>Take out of the Horizon</button>`);
+  }
+  if (!rows && !moves.length) return "";
+  return `<div class="lc-passage"><p class="lc-label">Seasons</p>`
+    + (rows ? `<ol class="lc-passage-line">${rows}</ol>` : `<p class="lc-record-empty">Not in a Season yet.</p>`)
+    + (moves.length ? `<div class="lc-passage-moves">${moves.join("")}</div>` : "")
+    + `</div>`;
+}
+
 function projectCard(project) {
   const tasks = tasksForProject(project.id);
   const completed = tasks.filter(task => task.completed_at).length;
@@ -1170,21 +1305,13 @@ function projectCard(project) {
   return `<button type="button" class="lc-project-card ${project.id === selectedProject ? "is-selected" : ""}" data-state="${project.state}" data-project-card="${project.id}">`
     + `<h3>${esc(project.title)}</h3>`
     + `<p class="lc-label">${esc(ambition)}</p>`
+    + carriedTagHtml(project)
     + `<div class="lc-progress-track"><div class="lc-progress-fill" style="--progress:${progress}%"></div></div>`
     + `<div class="lc-project-meta"><span>${tasks.length ? `${completed} of ${tasks.length} tasks` : "No tasks yet"}</span><span>${esc(projectStanding(project))}</span></div>`
     + `</button>`;
 }
 
-function seasonTiming(season) {
-  if (!season) return {weeks: 0, current: 0, remaining: 0};
-  const start = parseDate(season.start_date);
-  const end = parseDate(season.end_date);
-  const today = parseDate(todayIso());
-  const weeks = Math.max(2, Math.ceil((end - start + 86400000) / (7 * 86400000)));
-  const current = Math.min(weeks, Math.max(1, Math.floor((today - start) / (7 * 86400000)) + 1));
-  const remaining = Math.max(0, Math.ceil((end - today) / 86400000));
-  return {weeks, current, remaining};
-}
+const seasonTiming = season => M.seasonTiming(season, todayIso());
 
 function bearingLines(value) {
   return String(value || "").split(/\r?\n/).map(item => item.trim()).filter(Boolean);
@@ -1215,79 +1342,19 @@ function horizonSeason() {
 
 const EFFORT_COLOURS = ["var(--terracotta)", "var(--aegean)", "var(--olive)", "var(--bronze)", "var(--navy-soft)", "var(--terracotta-dark)"];
 
-function effortByProject(season) {
-  const buckets = new Map();
-  state.wake
-    .filter(event => event.event_type === "task_completed" && event.project_id)
-    .forEach(event => {
-      const iso = eventSydneyDate(event.occurred_at);
-      if (iso < season.start_date || iso > season.end_date) return;
-      if (!buckets.has(event.project_id)) buckets.set(event.project_id, new Set());
-      buckets.get(event.project_id).add(iso);
-    });
-  return [...buckets.entries()]
-    .map(([id, days]) => ({title: projectLabel(id), days: days.size}))
-    .sort((a, b) => b.days - a.days);
-}
+const effortByProject = season => M.effortByProject(state, season, todayIso())
+  .map(item => ({...item, title: projectLabel(item.projectId)}));
 
-function wakeBehind() {
-  const needles = needleDates();
-  const now = parseDate(todayIso());
-  return Array.from({length: 4}, (_, index) => {
-    const ref = new Date(now.getFullYear(), now.getMonth() - (3 - index), 1);
-    const daysInMonth = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
-    const current = ref.getFullYear() === now.getFullYear() && ref.getMonth() === now.getMonth();
-    const of = current ? now.getDate() : daysInMonth;
-    let marked = 0;
-    for (let day = 1; day <= of; day += 1) marked += needles.has(dateIso(new Date(ref.getFullYear(), ref.getMonth(), day, 12))) ? 1 : 0;
-    return {label: new Intl.DateTimeFormat("en-AU", {month: "short"}).format(ref), marked, of, current, year: ref.getFullYear(), month: ref.getMonth()};
-  });
-}
+const monthLabel = item => new Intl.DateTimeFormat("en-AU", {month: "short"}).format(new Date(item.year, item.month, 1, 12));
+
+// The last four months of the whole record, each against every day it has.
+const wakeBehind = () => M.recentMonths(state, todayIso()).map(item => ({...item, label: monthLabel(item)}));
 
 /* ---- Season measures, so this crossing can be read against the last ---- */
-function seasonMeasures(season) {
-  if (!season) return null;
-  const start = parseDate(season.start_date);
-  const today = parseDate(todayIso());
-  const end = parseDate(season.end_date);
-  const last = end < today ? end : today;
-  const elapsed = Math.max(1, Math.round((last - start) / 86400000) + 1);
-  const marked = [...needleDates()].filter(iso => iso >= season.start_date && iso <= _iso(last)).length;
-  const projects = state.projects.filter(project => project.season_id === season.id);
-  const watches = state.wake.filter(event => event.event_type === "watch_completed"
-    && eventSydneyDate(event.occurred_at) >= season.start_date
-    && eventSydneyDate(event.occurred_at) <= _iso(last)).length;
-  return {
-    markedRate: marked / elapsed * 100,
-    watches,
-    perWeek: marked / Math.max(1, elapsed / 7),
-    victories: projects.filter(project => project.state === "victory").length,
-    marked, elapsed,
-  };
-}
+const seasonMeasures = season => (season ? M.seasonMeasures(state, season, todayIso()) : null);
 
-function _iso(date) { return dateIso(date); }
-
-// Every month the crossing touches, with the days marked in each
-function seasonMonths(season) {
-  const needles = needleDates();
-  const out = [];
-  const start = parseDate(season.start_date);
-  const end = parseDate(season.end_date);
-  const cursor = new Date(start.getFullYear(), start.getMonth(), 1, 12);
-  while (cursor <= end) {
-    const y = cursor.getFullYear(), m = cursor.getMonth();
-    const days = new Date(y, m + 1, 0).getDate();
-    let marked = 0;
-    for (let d = 1; d <= days; d += 1) {
-      const iso = dateIso(new Date(y, m, d, 12));
-      if (iso >= season.start_date && iso <= season.end_date && needles.has(iso)) marked += 1;
-    }
-    out.push({label: new Intl.DateTimeFormat("en-AU", {month: "short"}).format(cursor), marked, year: y, month: m});
-    cursor.setMonth(cursor.getMonth() + 1);
-  }
-  return out;
-}
+// Every month the crossing touches, counting only its own days
+const seasonMonths = season => M.seasonMonths(state, season, todayIso()).map(item => ({...item, label: monthLabel(item)}));
 
 function comparisonPanel(season) {
   const prior = [...state.seasons]
@@ -1304,7 +1371,7 @@ function comparisonPanel(season) {
   const rows = [
     ["Marked-day rate", now.markedRate, then.markedRate, v => `${Math.round(v)}%`],
     ["Watches held", now.watches, then.watches, v => String(Math.round(v))],
-    ["Crossings a week", now.perWeek, then.perWeek, v => v.toFixed(1)],
+    ["Needle Days a week", now.needleDaysPerWeek, then.needleDaysPerWeek, v => v.toFixed(1)],
     ["Victories", now.victories, then.victories, v => String(Math.round(v))],
   ];
   /* A percentage against a near-empty prior Season is noise — "+1291%" says
@@ -1336,16 +1403,15 @@ function comparisonPanel(season) {
 
 function monthsPanel(season) {
   const months = seasonMonths(season);
-  const peak = Math.max(1, ...months.map(month => month.marked));
   const total = months.reduce((sum, month) => sum + month.marked, 0);
   const current = `${parseDate(todayIso()).getFullYear()}-${parseDate(todayIso()).getMonth()}`;
   return `<section class="lc-panel lc-rail-brass lc-months-panel">
-    <div class="lc-panel-heading"><div><h2>Months of consistency</h2><p class="lc-sub">${total} marked day${total === 1 ? "" : "s"}</p></div></div>
+    <div class="lc-panel-heading"><div><h2>Months of consistency</h2><p class="lc-sub">${total} marked day${total === 1 ? "" : "s"} in this Season</p></div></div>
     <div class="lc-month-rows">${months.map(month => `<button type="button" class="lc-month-row ${`${month.year}-${month.month}` === current ? "is-current" : ""}" data-goto-month="${month.year}-${month.month}" title="Show ${month.label} on the calendar">`
       + `<span class="lc-month-lab">${month.label}</span>`
-      + `<span class="lc-month-track"><i style="width:${month.marked / peak * 100}%"></i></span>`
-      + `<b>${month.marked}</b></button>`).join("")}</div>
-    <p class="lc-guidance">Across ${months.length} month${months.length === 1 ? "" : "s"} of the crossing. Select one to read it below.</p>
+      + `<span class="lc-month-track"><i style="width:${Math.round(month.share * 100)}%"></i></span>`
+      + `<b>${month.marked}<small>/${month.days}</small></b></button>`).join("")}</div>
+    <p class="lc-guidance">Each bar is the share of that month's Season days marked. Select one to read it on the calendar.</p>
   </section>`;
 }
 
@@ -1359,14 +1425,145 @@ function openSeason(id) {
   window.scrollTo({top: 0, behavior: "smooth"});
 }
 
+const SEASON_STATUS_WORDS = {active: "under way", closed: "ended", draft: "planned"};
+const seasonStatusWord = season => SEASON_STATUS_WORDS[season.status] || season.status;
+
+// One line on an ended Season, from its live Projects or, once they have sailed
+// on into the next Season, from its closing snapshot.
+/* How an ended Season's Projects came out of it, from their passages (the
+   record each Project keeps), falling back to the closing snapshot for a
+   Season closed before passages were kept. "unfinished" lists where each
+   unfinished Project went afterwards. */
+function seasonOutcome(season, projects = [], victories = 0) {
+  const closed = (state.passages || []).filter(passage => passage.season_id === season.id && passage.outcome && passage.outcome !== "left");
+  if (closed.length) {
+    const unfinished = closed.filter(passage => passage.outcome === "unfinished").map(passage => {
+      const project = projectById(passage.project_id);
+      const now = seasonById(project?.season_id);
+      const where = !project ? "removed"
+        : project.state === "victory" ? `won in ${seasonShort(now)}`
+        : now && now.id !== season.id ? (now.status === "draft" ? `planned for ${seasonShort(now)}` : `sailing in ${seasonShort(now)}`)
+        : project.state === "to_revisit" ? "set aside to revisit"
+        : "waiting for the next Season";
+      return {title: project?.title || "A removed Project", where};
+    });
+    return {total: closed.length, won: closed.filter(passage => passage.outcome === "victory").length, unfinished};
+  }
+  const snapshot = season.completion_evidence || [];
+  const total = projects.length || snapshot.length;
+  const won = projects.length ? victories : snapshot.filter(line => /Victor/i.test(line)).length;
+  return {total, won, unfinished: null};
+}
+
+function endedVerdict(season, projects, victories) {
+  const {total, won} = seasonOutcome(season, projects, victories);
+  if (!total) return `Ended ${fmtDate(season.end_date)}.`;
+  return `Ended ${fmtDate(season.end_date)}: ${won} of ${total} Project${total === 1 ? "" : "s"} won, ${total - won} left unfinished.`;
+}
+
+// The closing snapshot ("Misogi 2026: 2/7 Tasks, On Course") as a readable list.
+function completionEvidenceHtml(season) {
+  const lines = season.completion_evidence || [];
+  if (!lines.length) return "";
+  const rows = lines.map(line => {
+    const match = String(line).match(/^(.*):\s*(\d+)\/(\d+) Tasks?,\s*(.+)$/);
+    if (!match) return `<li><span class="lc-ev-name">${esc(line)}</span></li>`;
+    const [, name, done, total, standing] = match;
+    const pct = Number(total) ? Math.round(Number(done) / Number(total) * 100) : 0;
+    const won = /victor/i.test(standing);
+    return `<li class="${won ? "is-won" : ""}"><span class="lc-ev-name">${esc(name.trim())}</span><span class="lc-ev-count">${done}/${total}</span>`
+      + `<span class="lc-ev-bar"><i style="width:${pct}%"></i></span><span class="lc-ev-state">${won ? "Victory" : "carried forward"}</span></li>`;
+  }).join("");
+  return `<div class="lc-side-focus is-health lc-evidence"><span class="lc-sub">Where each Project stood when it ended</span><ul>${rows}</ul></div>`;
+}
+
+/* ---- Bringing Projects aboard a Season ----
+   One dialog for both moments: beginning the Horizon ("begin": the choice of
+   what sails with it) and any time during a Season ("join"). Projects keep
+   their history, so one left unfinished by an earlier Season says so here and
+   everywhere it appears after. */
+function aboardCandidates(season, mode) {
+  const groups = [
+    {key: "unfinished", label: "Left unfinished by an earlier Season", checked: true, items: []},
+    {key: "planned", label: `Planned for ${seasonShort(season)}`, checked: true, items: []},
+    {key: "loose", label: "On Course, without a Season", checked: true, items: []},
+    {key: "horizon", label: "Planned for the Horizon", checked: false, items: []},
+    {key: "to_revisit", label: "To Revisit", checked: false, items: []},
+    {key: "idea", label: "Ideas", checked: false, items: []},
+  ];
+  const put = (key, project) => groups.find(group => group.key === key).items.push(project);
+  state.projects.forEach(project => {
+    if (project.state === "victory") return;
+    const home = seasonById(project.season_id);
+    if (project.season_id === season.id) { if (mode === "begin") put("planned", project); return; }
+    if (home?.status === "active") return; // sailing in the crossing under way already
+    if (home?.status === "draft") { put("horizon", project); return; }
+    if (project.state === "on_course") { put(home ? "unfinished" : "loose", project); return; }
+    put(project.state === "to_revisit" ? "to_revisit" : "idea", project);
+  });
+  return groups.filter(group => group.items.length);
+}
+
+function aboardNote(project) {
+  const tasks = tasksForProject(project.id);
+  const done = tasks.filter(task => task.completed_at).length;
+  // every Season that ended with it unfinished, e.g. "unfinished in Seasons 2 and 3"
+  const left = passagesFor(project.id).filter(passage => passage.outcome === "unfinished")
+    .map(passage => seasonById(passage.season_id)?.sequence).filter(Boolean);
+  const parts = [esc(ambitionById(project.ambition_id)?.title || "No Ambition"), tasks.length ? `${done} of ${tasks.length} Tasks` : "no Tasks yet"];
+  if (left.length) parts.push(`unfinished in Season${left.length > 1 ? "s" : ""} ${left.length > 1 ? left.slice(0, -1).join(", ") + " and " + left.at(-1) : left[0]}`);
+  return parts.join(" · ");
+}
+
+function openAboard(season, mode = "join") {
+  const dialog = qs("#aboard-dialog");
+  const form = qs("[data-aboard-form]", dialog);
+  if (!season || !form) return;
+  const groups = aboardCandidates(season, mode);
+  const name = `Season ${season.sequence}${season.name ? " — " + season.name : ""}`;
+  qs("[data-aboard-season]", form).textContent = name;
+  qs("[data-aboard-title]", form).textContent = mode === "begin" ? "What sails with this Season?" : "Bring Projects aboard";
+  qs("[data-aboard-explainer]", form).textContent = mode === "begin"
+    ? "Ticked Projects sail On Course. Each keeps its history, so one left unfinished by an earlier Season carries that note with it. Unfinished Projects you leave unticked go to To Revisit; nothing is lost, and you can bring them aboard later."
+    : season.status === "draft"
+      ? "Ticked Projects are planned into the Horizon and sail when it begins."
+      : "Ticked Projects join this Season On Course. Each keeps its history, so one left unfinished by an earlier Season says so.";
+  qs("[data-aboard-submit]", form).textContent = mode === "begin" ? `Begin Season ${season.sequence}` : "Bring aboard";
+  qs("[data-aboard-groups]", form).innerHTML = groups.length
+    ? groups.map(group => `<fieldset class="lc-aboard-group"><legend>${esc(group.label)}<span>${group.items.length}</span></legend>`
+      + group.items.map(project => `<label class="lc-aboard-row"><input type="checkbox" value="${project.id}" ${group.checked ? "checked" : ""}>`
+        + `<span><strong>${esc(project.title)}</strong><small>${aboardNote(project)}</small></span></label>`).join("")
+      + `</fieldset>`).join("")
+    : `<div class="lc-empty">Every Project is already sailing or won. Plot a new one from Projects.</div>`;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const projectIds = qsa("input[type=checkbox]:checked", form).map(input => input.value);
+    try {
+      if (mode === "begin") {
+        await act("begin_season", {season_id: season.id, project_ids: projectIds});
+        viewedSeason = null;
+        seasonCalMonth = null;
+        currentProjectSeason = season.id; // the board follows the crossing just begun
+        showToast(`Season ${season.sequence} has begun with ${projectIds.length} Project${projectIds.length === 1 ? "" : "s"} aboard.`);
+      } else {
+        if (!projectIds.length) { showToast("Tick at least one Project.", true); return; }
+        await act("bring_aboard", {season_id: season.id, project_ids: projectIds});
+        showToast(`${projectIds.length} Project${projectIds.length === 1 ? "" : "s"} brought aboard ${seasonShort(season)}.`);
+      }
+      dialog.close();
+      renderSeason();
+    } catch (error) { showToast(error.message, true); }
+  };
+  dialog.showModal();
+}
+
 /* ---- Closing a crossing and beginning the next ---- */
 // A Season closes itself at its hard end. What is left to the sailor is the
 // reflection, and the decision to begin the next one.
 function seasonStepsHtml(season, current) {
+  // Ending the active Season early lives at the foot of the Season ledger
+  // (endSeasonHtml), away from the band, because it cannot be undone.
   const steps = [];
-  if (season.status === "active") {
-    steps.push(`<button type="button" class="lc-band-quiet lc-private-control" data-end-season="${season.id}">End this Season early</button>`);
-  }
   if (season.status === "closed") {
     steps.push(`<button type="button" class="lc-band-action lc-private-control" data-write-reflection="${season.id}">${season.closing_reflection ? "Edit the closing reflection" : "Write the closing reflection"}</button>`);
   }
@@ -1377,6 +1574,13 @@ function seasonStepsHtml(season, current) {
       : `<button type="button" class="lc-band-action lc-private-control" data-plot-next>Plot the next Season</button>`);
   }
   return steps.join("");
+}
+
+function endSeasonHtml(season) {
+  if (season.status !== "active") return "";
+  return `<div class="lc-ledger-end lc-private-control">`
+    + `<button type="button" class="lc-warn-button" data-end-season="${season.id}">End this Season early…</button>`
+    + `<p>Dates it to today instead of ${esc(fmtDate(season.end_date))}. This cannot be undone.</p></div>`;
 }
 
 function openReflection(season) {
@@ -1394,7 +1598,11 @@ function bindSeasonSteps(root) {
     const season = seasonById(event.currentTarget.dataset.endSeason);
     if (!season) return;
     const planned = fmtDate(season.end_date);
-    if (!window.confirm(`End Season ${season.sequence} today instead of ${planned}?\n\nIts record is kept exactly as it stands. Unfinished Projects stay On Course and join the next Season when you begin it. This cannot be undone.`)) return;
+    const sailing = state.projects.filter(project => project.season_id === season.id && project.state === "on_course").length;
+    const carried = sailing
+      ? `${sailing} unfinished Project${sailing === 1 ? "" : "s"} will be marked unfinished here. When you begin the next Season you choose which sail on.`
+      : "No unfinished Projects are On Course.";
+    if (!window.confirm(`End Season ${season.sequence} today instead of ${planned}?\n\nIts record is kept exactly as it stands. ${carried} This cannot be undone.`)) return;
     try {
       await act("end_season", {season_id: season.id, confirm: true});
       viewedSeason = season.id;
@@ -1404,16 +1612,9 @@ function bindSeasonSteps(root) {
     } catch (error) { showToast(error.message, true); }
   });
   qs("[data-begin-season]", root)?.addEventListener("click", async event => {
-    const season = seasonById(event.currentTarget.dataset.beginSeason);
-    if (!season) return;
-    if (!window.confirm(`Begin Season ${season.sequence} now? Once it begins, its North Star and dates are fixed, and every unfinished On Course Project comes aboard.`)) return;
-    try {
-      await act("begin_season", {season_id: season.id});
-      viewedSeason = null;
-      seasonCalMonth = null;
-      renderSeason();
-      showToast(`Season ${season.sequence} has begun.`);
-    } catch (error) { showToast(error.message, true); }
+    // Beginning is where the choice of what sails is made, so it opens the
+    // aboard dialog; its button begins the Season.
+    openAboard(seasonById(event.currentTarget.dataset.beginSeason), "begin");
   });
   qs("[data-plot-next]", root)?.addEventListener("click", () => {
     populateForms();
@@ -1435,37 +1636,29 @@ function renderSeason() {
     qs("[data-go-map]", target).addEventListener("click", () => { setView("map"); setMapView("seasons"); });
     return;
   }
-  const timing = seasonTiming(season);
-  const projects = state.projects.filter(project => project.season_id === season.id);
-  const victories = projects.filter(project => project.state === "victory").length;
-  const seasonTasks = state.tasks.filter(task => projects.some(project => project.id === task.project_id));
-  const completedTasks = seasonTasks.filter(task => task.completed_at).length;
-  const needles = [...needleDates()].filter(date => date >= season.start_date && date <= season.end_date).length;
-  const drift = projects.find(project => project.state === "on_course" && !state.wake.some(event => event.event_type === "task_completed" && event.project_id === project.id && new Date(event.occurred_at) > addDays(new Date(), -9)));
+  // Every figure on this page comes from one calculation (measures.js).
+  const m = M.seasonMeasures(state, season, todayIso());
+  const {timing, projects, victories} = m;
+  const nineDaysAgo = dateIso(addDays(parseDate(todayIso()), -9));
+  const drift = season.status === "active" && projects.find(project => {
+    if (project.state !== "on_course") return false;
+    // nine days without a crossing, counted from when it joined this Season
+    const joined = passagesFor(project.id).find(passage => passage.season_id === season.id)?.joined_at;
+    const last = [M.lastAdvance(state, project.id), joined].filter(Boolean).sort().at(-1);
+    return !last || eventSydneyDate(last) < nineDaysAgo;
+  });
 
   const effort = effortByProject(season);
   const effortTotal = effort.reduce((sum, item) => sum + item.days, 0);
   const months = wakeBehind();
   const monthsMarked = months.reduce((sum, item) => sum + item.marked, 0);
-
-  // --- Where are we going: honest distance-to-Victory ---
-  const remainingProjects = projects.filter(project => project.state !== "victory" && tasksForProject(project.id).length);
-  const openTasks = remainingProjects.reduce((sum, project) => sum + tasksForProject(project.id).filter(task => !task.completed_at).length, 0);
-  // for a closed Season the denominator is its own length, not the days since it began
-  const lastDay = season.end_date < todayIso() ? season.end_date : todayIso();
-  const daysElapsed = Math.max(1, Math.round((parseDate(lastDay) - parseDate(season.start_date)) / 86400000) + 1);
-  const pacePerDay = completedTasks / daysElapsed;
-  const daysNeeded = pacePerDay > 0 ? Math.round(openTasks / pacePerDay) : null;
-  const verdictState = projects.length && victories === projects.length
+  const verdictState = m.reached
     ? "Destination reached — every required Project is a Victory."
-    : `${remainingProjects.length} required Project${remainingProjects.length === 1 ? "" : "s"} still between you and Victory.`;
-  const paceNote = daysNeeded == null
-    ? "No Tasks completed yet — the pace is not set."
-    : `${openTasks} required Task${openTasks === 1 ? "" : "s"} remain. At this pace (${pacePerDay.toFixed(2)}/day) that is about ${daysNeeded} days; ${timing.remaining} remain — ${daysNeeded <= timing.remaining ? "on track." : "behind. The clearest lever is finishing this week's Main Focus."}`;
+    : `${m.remainingProjects.length} required Project${m.remainingProjects.length === 1 ? "" : "s"} still between you and Victory.`;
 
   const band = `<div class="lc-band lc-band--season">
     <div class="lc-band-body">
-      <p class="lc-kicker">Season ${season.sequence}${season.name ? " — " + esc(season.name) : ""} &middot; ${esc(season.status)} &middot; ${fmtDate(season.start_date, {day: "numeric", month: "short"})} – ${fmtDate(season.end_date, {day: "numeric", month: "short", year: "numeric"})}</p>
+      <p class="lc-kicker">Season ${season.sequence}${season.name ? " — " + esc(season.name) : ""} &middot; ${esc(seasonStatusWord(season))} &middot; ${fmtDate(season.start_date, {day: "numeric", month: "short"})} – ${fmtDate(season.end_date, {day: "numeric", month: "short", year: "numeric"})}</p>
       <h1 class="lc-band-title">${esc(season.north_star)}</h1>
       <div class="lc-band-foot lc-filter-row" role="tablist">
         <button type="button" data-season-tab="dashboard" aria-pressed="${seasonTab === "dashboard"}">Season</button>
@@ -1479,16 +1672,15 @@ function renderSeason() {
         <span class="lc-band-line-t">${season.status === "closed"
           ? `${timing.weeks} weeks sailed`
           : `<b>${timing.remaining}</b> days left &middot; week <b>${timing.current}</b> of ${timing.weeks}`}</span></div>
-      <div class="lc-band-line is-static"><span class="lc-band-line-k">Distance to Victory</span>
-        <span class="lc-band-line-t">${verdictState}</span></div>
+      <div class="lc-band-line is-static"><span class="lc-band-line-k">${season.status === "closed" ? "How it ended" : "Distance to Victory"}</span>
+        <span class="lc-band-line-t">${season.status === "closed" ? endedVerdict(season, projects, victories) : verdictState}</span></div>
     </div>
   </div>`;
   const tabs = "";
 
   // one ledger: what is committed, what has been earned, and where the effort went
-  const kept = seasonFocusStats(season);
-  const daysWorkedPct = Math.round(needles / Math.max(daysElapsed, 1) * 100);
-  const perWeek = (completedTasks / Math.max(timing.current, 1)).toFixed(1);
+  const kept = m.focus;
+  const daysWorkedPct = Math.round(m.markedRate);
   // the effort warning is only shown when a required Project really has nothing
   const untouched = projects.filter(project => project.state !== "victory"
     && tasksForProject(project.id).length
@@ -1497,23 +1689,23 @@ function renderSeason() {
     `<div class="${tone}"><strong>${value}${sub ? `<span>/${sub}</span>` : ""}</strong><small>${label}</small></div>`;
 
   const ledger = `<section class="lc-panel lc-rail-sea lc-ledger">
-      <div class="lc-panel-heading"><div><h2>${isViewing ? "This Season’s record" : "This Season"}</h2><p class="lc-sub">${isViewing ? `${timing.weeks} weeks` : `Week ${timing.current} of ${timing.weeks}`}</p></div><span class="lc-count">${isViewing ? esc(season.status) : `${timing.remaining} days left`}</span></div>
+      <div class="lc-panel-heading"><div><h2>${isViewing ? "This Season’s record" : "This Season"}</h2><p class="lc-sub">${isViewing ? `${timing.weeks} weeks` : `Week ${timing.current} of ${timing.weeks}`}</p></div><span class="lc-count">${season.status === "closed" ? `ended ${fmtDate(season.end_date, {day: "numeric", month: "short", year: "numeric"})}` : isViewing ? esc(seasonStatusWord(season)) : `${timing.remaining} days left`}</span></div>
       ${isViewing
-        ? `<div class="lc-side-focus is-main"><span class="lc-sub">Closing reflection</span><strong>${esc(season.closing_reflection || (season.status === "draft" ? "Not yet begun." : "No closing reflection recorded."))}</strong></div>`
-          + (season.completion_evidence?.length ? `<div class="lc-side-focus is-health"><span class="lc-sub">Completion evidence</span><strong>${season.completion_evidence.map(esc).join(" &middot; ")}</strong></div>` : "")
+        ? `<div class="lc-side-focus is-main"><span class="lc-sub">Closing reflection</span><strong>${esc(season.closing_reflection || (season.status === "draft" ? "Not yet begun." : "Not written yet. Use “Write the closing reflection” above."))}</strong></div>`
+          + completionEvidenceHtml(season)
         : `<div class="lc-side-focus is-main"><span class="lc-sub">Main Focus · this week</span><strong>${state.main_focus ? esc(projectLabel(state.main_focus.project_id)) : "Not set"}</strong></div>`
           + `<div class="lc-side-focus is-health"><span class="lc-sub">Vitality · this week</span><strong>${state.health_focus ? esc(state.health_focus.title) : "Not set"}</strong></div>`}
       <div class="lc-score-grid">
         ${stat(victories, projects.length, "Victories")}
-        ${stat(completedTasks, seasonTasks.length, "Req. Tasks")}
+        ${stat(m.done, m.tasks, "Req. Tasks")}
         ${stat(kept.mainComplete, kept.mainTotal, "Main weeks", "is-main")}
         ${stat(kept.healthComplete, kept.healthTotal, "Vitality weeks", "is-health")}
-        ${stat(needles, "", "Needle Days")}
-        ${stat(perWeek, "", "Tasks / week")}
+        ${stat(m.marked, "", "Needle Days")}
+        ${stat(m.pace.heldPerWeek.toFixed(1), "", "Tasks a week")}
       </div>
       <div class="lc-ledger-meter" role="img" aria-label="${daysWorkedPct}% of elapsed days carry a crossing">
         <div class="lc-ledger-meter-bar"><i style="width:${daysWorkedPct}%"></i></div>
-        <p class="lc-sub">${daysWorkedPct}% of ${isViewing ? `its ${daysElapsed} days` : `the ${daysElapsed} days so far`} carry a crossing</p>
+        <p class="lc-sub">${daysWorkedPct}% of ${isViewing ? `its ${m.elapsed} days` : `the ${m.elapsed} days so far`} carry a crossing</p>
       </div>
       <div class="lc-ledger-effort">
         <p class="lc-label">Effort by Project<span>${effortTotal} Needle Day${effortTotal === 1 ? "" : "s"}</span></p>
@@ -1525,25 +1717,28 @@ function renderSeason() {
           ? `<p class="lc-guidance is-warning">A strong chain has still left ${untouched.map(p => esc(p.title)).join(", ")} untouched.</p>`
           : ""}
       </div>
+      ${endSeasonHtml(season)}
     </section>`;
 
   const calendar = `<section class="lc-panel lc-rail-sea lc-season-calendar" data-season-calendar>${calendarHtml(season)}</section>`;
 
-  const projectList = `<section class="lc-panel lc-season-projects"><div class="lc-panel-heading"><div><h2>Required outcomes</h2></div></div><div class="lc-season-project-list">${projects.length ? projects.map(project => { const tasks = tasksForProject(project.id); const completed = completedTasksForProject(project.id).length; const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0; const label = project.state.replaceAll("_", " ");
+  const projectList = `<section class="lc-panel lc-season-projects"><div class="lc-panel-heading"><div><h2>Required outcomes</h2></div>${season.status !== "closed" ? `<button type="button" class="lc-text-button lc-private-control" data-open-aboard="${season.id}">Bring Projects aboard</button>` : ""}</div><div class="lc-season-project-list">${projects.length ? projects.map(project => { const tasks = tasksForProject(project.id); const completed = completedTasksForProject(project.id).length; const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0; const label = project.state.replaceAll("_", " ");
     return `<div class="lc-season-project-item">`
       + `<div class="lc-season-project-head"><strong>${esc(project.title)}</strong><b>${completed} / ${tasks.length}</b></div>`
+      + carriedTagHtml(project)
       + `<div class="lc-progress-track"><div class="lc-progress-fill" style="--progress:${progress}%"></div></div>`
       + `<span class="lc-season-project-state ${project.state === "victory" ? "is-victory" : ""}">${esc(label)}</span></div>`; }).join("") : `<div class="lc-empty">No Projects assigned.</div>`}</div>${drift ? `<div class="lc-drift"><strong>Drift Warning</strong><br>${esc(drift.title)} has received no Project Task completion in nine days.</div>` : ""}</section>`;
 
   // The calendar is the page. Every measure sits in the rail beside it —
   // nothing above it, nothing below it.
   const dashboard = `<div class="lc-season-top">${calendar}`
-    + `<div class="lc-season-sidebar">${ledger}${comparisonPanel(season)}${monthsPanel(season)}${projectList}</div></div>`;
+    + `<div class="lc-season-sidebar">${ledger}${projectList}${comparisonPanel(season)}${monthsPanel(season)}</div></div>`;
 
-  target.innerHTML = `${band}${tabs}${seasonTab === "victory" ? seasonVictoryHtml(season, {timing, projects, victories, seasonTasks, completedTasks, remainingProjects, openTasks, pacePerDay, daysNeeded, verdictState, paceNote, months, monthsMarked, drift}) : dashboard}`;
+  target.innerHTML = `${band}${tabs}${seasonTab === "victory" ? seasonVictoryHtml(season, m, {verdictState, months, monthsMarked, drift}) : dashboard}`;
 
   qs("[data-back-to-active]", target)?.addEventListener("click", () => { viewedSeason = null; seasonCalMonth = null; renderSeason(); });
   bindSeasonSteps(target);
+  qs("[data-open-aboard]", target)?.addEventListener("click", event => openAboard(seasonById(event.currentTarget.dataset.openAboard), "join"));
   qsa("[data-open-project]", target).forEach(button => button.addEventListener("click", event => {
     event.preventDefault();
     selectedProject = button.dataset.openProject;
@@ -1572,20 +1767,49 @@ function renderSeason() {
 }
 
 /* ---- Season → Victory: what is done, what remains, and the honest pace ---- */
-function seasonVictoryHtml(season, d) {
-  const done = d.projects.filter(project => project.state === "victory");
+/* Two rates side by side should never read as equal when one falls short, so
+   they take a second decimal whenever one place would make them match. */
+function ratePair(needed, held) {
+  if (!Number.isFinite(needed)) return ["—", held.toFixed(1)];
+  const places = needed.toFixed(1) === held.toFixed(1) && needed !== held ? 2 : 1;
+  return [needed.toFixed(places), held.toFixed(places)];
+}
+
+// The one sentence on pace. Its verdict is m.pace.onTrack, the same one the
+// rates, the guidance line and the track above all show.
+function paceSentence(m) {
+  const {open, timing, pace} = m;
+  if (!open) return "Every required Task is crossed.";
+  const remain = `${open} required Task${open === 1 ? "" : "s"} remain${open === 1 ? "s" : ""} and ${timing.remaining} day${timing.remaining === 1 ? "" : "s"} are left.`;
+  if (pace.daysNeeded == null) return `${remain} No Task has been crossed in this Season yet, so the pace is not set.`;
+  return `${remain} At ${pace.heldPerWeek.toFixed(1)} Tasks a week that is about ${pace.daysNeeded} days of work: ${pace.onTrack ? "on track." : "behind. The clearest lever is finishing this week's Main Focus."}`;
+}
+
+function seasonVictoryHtml(season, m, d) {
+  const done = m.projects.filter(project => project.state === "victory");
   const bearings = bearingLines(season.operating_bearing);
-  const reached = d.projects.length && d.victories === d.projects.length;
+  const reached = m.reached;
+  // An ended Season is a record, not a race: no clock, no "still needed".
+  const ended = season.status === "closed";
+  const endedOn = fmtDate(season.end_date);
+  const evidenceCount = (season.completion_evidence || []).length;
+  // Once the next Season begins, unfinished Projects sail on with it, so an
+  // ended Season counts from its closing snapshot rather than live links.
+  const fromSnapshot = ended && !m.projects.length && evidenceCount > 0;
+  const outcome = ended ? seasonOutcome(season, m.projects, m.victories) : null;
+  const projTotal = ended ? outcome.total : m.projects.length;
+  const projWon = ended ? outcome.won : m.victories;
+  const projCarried = projTotal - projWon;
 
   const nextAction = state.main_focus && !state.main_focus.completed_at
     ? `Finish this week's Main Focus: <b>${esc(projectLabel(state.main_focus.project_id))}</b>.`
-    : d.remainingProjects.length
-      ? `Set a Main Focus on <b>${esc(d.remainingProjects[0].title)}</b> — it carries the most open Tasks.`
+    : m.remainingProjects.length
+      ? `Set a Main Focus on <b>${esc(m.remainingProjects[0].title)}</b> — it carries the most open Tasks.`
       : "Nothing is required. The Victory conditions are met.";
 
   const remaining = `<section class="lc-panel lc-rail-star">
-    <div class="lc-panel-heading"><div><h2>What remains</h2></div><span class="lc-count">${d.openTasks} open Task${d.openTasks === 1 ? "" : "s"}</span></div>
-    ${d.remainingProjects.length ? `<div class="lc-vic-list">${d.remainingProjects.map(project => {
+    <div class="lc-panel-heading"><div><h2>${ended ? "Left unfinished" : "What remains"}</h2></div><span class="lc-count">${m.open} open Task${m.open === 1 ? "" : "s"}</span></div>
+    ${m.remainingProjects.length ? `<div class="lc-vic-list">${m.remainingProjects.map(project => {
       const tasks = tasksForProject(project.id);
       const open = tasks.filter(task => !task.completed_at);
       const drifting = d.drift && d.drift.id === project.id;
@@ -1617,30 +1841,42 @@ function seasonVictoryHtml(season, d) {
 
   // The arithmetic of whether this can land: the rate the Season still demands,
   // set against the rate actually being held.
-  const measures = seasonMeasures(season) || {perWeek: 0, watches: 0, markedRate: 0};
-  const kept = seasonFocusStats(season);
-  const weeksLeft = Math.max(0.15, d.timing.remaining / 7);
-  const needPerWeek = d.openTasks / weeksLeft;
-  const heldPerWeek = d.timing.current ? d.completedTasks / d.timing.current : 0;
-  const canLand = heldPerWeek >= needPerWeek;
-  const longest = longestNeedleRun(needleDates(), parseDate(todayIso()));
+  const kept = m.focus;
+  const [needText, heldText] = ratePair(m.pace.neededPerWeek, m.pace.heldPerWeek);
   const vicStat = (value, label, tone = "") => `<div class="${tone}"><b>${value}</b><span>${label}</span></div>`;
 
-  const pace = `<section class="lc-panel lc-rail-brass">
-    <div class="lc-panel-heading"><div><h2>Pace, plainly</h2></div><span class="lc-count">${d.timing.remaining} days left</span></div>
-    <p class="lc-pace">${d.paceNote}</p>
-    <div class="lc-rate-pair">
-      <div class="lc-rate ${canLand ? "" : "is-short"}"><b>${needPerWeek.toFixed(1)}</b><span>Tasks a week still needed</span></div>
-      <div class="lc-rate is-held"><b>${heldPerWeek.toFixed(1)}</b><span>Tasks a week held so far</span></div>
+  const pace = ended ? `<section class="lc-panel lc-rail-brass">
+    <div class="lc-panel-heading"><div><h2>How it ended</h2></div><span class="lc-count">ended ${endedOn}</span></div>
+    <p class="lc-pace">${projWon} of ${projTotal} required Project${projTotal === 1 ? "" : "s"} reached Victory${fromSnapshot ? "" : `, with ${m.done} of ${m.tasks} Tasks crossed`} over ${m.timing.weeks} weeks.</p>
+    <div class="lc-vic-stats">
+      ${vicStat(m.needleDaysPerWeek.toFixed(1), "Needle Days a week")}
+      ${vicStat(`${Math.round(m.markedRate)}%`, "Marked-day rate")}
+      ${vicStat(m.watches, "Watches held")}
+      ${vicStat(m.longest, "Longest run")}
+      ${vicStat(`${kept.mainComplete}<i>/${kept.mainTotal}</i>`, "Main weeks", "is-main")}
+      ${vicStat(`${kept.healthComplete}<i>/${kept.healthTotal}</i>`, "Vitality weeks", "is-health")}
     </div>
-    <p class="lc-guidance ${canLand ? "" : "is-warning"}">${canLand
+    <p class="lc-label">What carries forward</p>
+    ${outcome?.unfinished?.length
+      ? `<ul class="lc-carry-list">${outcome.unfinished.map(item => `<li><b>${esc(item.title)}</b><span>${esc(item.where)}</span></li>`).join("")}</ul>`
+      : `<p class="lc-vic-action">${projCarried
+        ? `${projCarried} unfinished Project${projCarried === 1 ? "" : "s"}. Choose which sail on when you begin the next Season.`
+        : "Nothing: every required Project reached Victory."}</p>`}
+  </section>` : `<section class="lc-panel lc-rail-brass">
+    <div class="lc-panel-heading"><div><h2>Pace, plainly</h2></div><span class="lc-count">${m.timing.remaining} days left</span></div>
+    <p class="lc-pace">${paceSentence(m)}</p>
+    <div class="lc-rate-pair">
+      <div class="lc-rate ${m.pace.onTrack ? "" : "is-short"}"><b>${needText}</b><span>Tasks a week still needed</span></div>
+      <div class="lc-rate is-held"><b>${heldText}</b><span>Tasks a week held in this Season</span></div>
+    </div>
+    <p class="lc-guidance ${m.pace.onTrack ? "" : "is-warning"}">${m.pace.onTrack
       ? "The rate you are holding is enough to land this Season."
       : "The rate you are holding will not land this Season. Either the pace rises or a Project moves to To Revisit."}</p>
     <div class="lc-vic-stats">
-      ${vicStat(measures.perWeek.toFixed(1), "Crossings a week")}
-      ${vicStat(`${Math.round(measures.markedRate)}%`, "Marked-day rate")}
-      ${vicStat(measures.watches, "Watches held")}
-      ${vicStat(longest, "Longest run")}
+      ${vicStat(m.needleDaysPerWeek.toFixed(1), "Needle Days a week")}
+      ${vicStat(`${Math.round(m.markedRate)}%`, "Marked-day rate")}
+      ${vicStat(m.watches, "Watches held")}
+      ${vicStat(m.longest, "Longest run")}
       ${vicStat(`${kept.mainComplete}<i>/${kept.mainTotal}</i>`, "Main weeks", "is-main")}
       ${vicStat(`${kept.healthComplete}<i>/${kept.healthTotal}</i>`, "Vitality weeks", "is-health")}
     </div>
@@ -1648,10 +1884,12 @@ function seasonVictoryHtml(season, d) {
     <p class="lc-vic-action">${nextAction}</p>
   </section>`;
 
+  // Each bar is drawn against every day of its month, so a month under way is a
+  // bar still filling rather than a rate that outruns a finished month.
   const wake = `<section class="lc-panel lc-months">
-    <div class="lc-panel-heading"><div><h2>The Wake behind you</h2></div><span class="lc-count">${d.monthsMarked} days marked</span></div>
-    ${d.months.map(month => `<button type="button" class="lc-month-row ${month.current ? "is-current" : ""}" data-cal-month="${month.year}-${month.month}"><span class="lc-month-label">${esc(month.label)}</span><div class="lc-progress-track"><div class="lc-progress-fill ${month.current ? "" : "lc-progress-fill--navy"}" style="--progress:${Math.round(month.marked / Math.max(month.of, 1) * 100)}%"></div></div><span class="lc-month-value">${month.marked}</span></button>`).join("")}
-    <p class="lc-guidance">The point is not a perfect month — it is that the bars keep getting longer. Click one to open it.</p>
+    <div class="lc-panel-heading"><div><h2>The Wake behind you</h2><p class="lc-sub">Every Project, last four months</p></div><span class="lc-count">${d.monthsMarked} days marked</span></div>
+    ${d.months.map(month => `<button type="button" class="lc-month-row ${month.current ? "is-current" : ""}" data-cal-month="${month.year}-${month.month}" title="${month.marked} of ${month.days} days marked${month.current ? ", month under way" : ""}"><span class="lc-month-label">${esc(month.label)}</span><div class="lc-progress-track"><div class="lc-progress-fill ${month.current ? "" : "lc-progress-fill--navy"}" style="--progress:${Math.round(month.share * 100)}%"></div></div><span class="lc-month-value">${month.marked}<small>/${month.days}</small></span></button>`).join("")}
+    <p class="lc-guidance">Each bar is the share of the month's days marked; this month is still filling. Click one to open it.</p>
   </section>`;
 
   const bearingsPanel = `<section class="lc-panel lc-rail-sea">
@@ -1659,23 +1897,37 @@ function seasonVictoryHtml(season, d) {
     ${bearings.length ? `<div class="lc-direction-grid">${bearings.map((bearing, index) => expandableDirection(index, bearing, false)).join("")}</div>` : `<div class="lc-empty">No Operating Bearings set for this Season.</div>`}
   </section>`;
 
-  const ending = `<section class="lc-panel lc-rail-navy">
+  const ending = ended
+    ? `<section class="lc-panel lc-rail-navy">
+    <div class="lc-panel-heading"><div><h2>This Season has ended</h2></div></div>
+    <p class="lc-vic-ending">It ended on <b>${endedOn}</b>. Its record is fixed${evidenceCount ? `, with a snapshot of where each of its ${evidenceCount} Projects stood` : ""}. ${season.closing_reflection ? "Its closing reflection is written." : "Write its closing reflection from the Season tab, then begin the next Season."}</p>
+  </section>`
+    : `<section class="lc-panel lc-rail-navy">
     <div class="lc-panel-heading"><div><h2>When this Season ends</h2></div></div>
-    <p class="lc-vic-ending">It seals on <b>${fmtDate(season.end_date)}</b> (hard end) or the moment every required Project reaches Victory — whichever comes first. Completed Projects are sealed with their evidence. Anything unfinished moves to <b>To Revisit</b>, the original attempt kept immutable. A snapshot is written to the Map.</p>
+    <p class="lc-vic-ending">It ends on <b>${fmtDate(season.end_date)}</b> (its hard end)${season.completion_mode === "projects_complete" ? ", or sooner, the moment every required Project reaches Victory" : ""}. Each Project keeps a note of where it stood. When you begin the next Season you choose which unfinished Projects sail on; they carry the note that this Season left them unfinished. It can also be ended early, deliberately, from the Season tab.</p>
   </section>`;
 
   // One track for the Season. Work done against time spent — the gap between the
   // two markers is the honest picture the figures alone could not give.
-  const totalTasks = d.projects.reduce((sum, project) => sum + tasksForProject(project.id).length, 0);
-  const crossed = totalTasks - d.openTasks;
-  const workPct = totalTasks ? Math.round(crossed / totalTasks * 100) : 0;
-  const elapsed = d.timing.weeks ? Math.min(100, Math.round((d.timing.current - 1) / d.timing.weeks * 100)) : 0;
-  const ahead = workPct - elapsed;
-  const verdict = reached ? "Destination reached"
-    : ahead >= 5 ? `${ahead} points ahead of the clock`
-    : ahead <= -5 ? `${Math.abs(ahead)} points behind the clock`
-    : "level with the clock";
+  const crossed = m.done;
+  const totalTasks = m.tasks;
+  const workPct = m.workPct;
+  const elapsed = m.timePct;
+  const verdict = reached ? "Destination reached" : m.pace.onTrack ? "on pace to land" : "behind the pace needed";
 
+  if (ended) {
+    return `<section class="lc-panel lc-rail-star lc-vic-head ${reached ? "is-reached" : ""}">
+      <div class="lc-vic-head-main">
+        <p class="lc-kicker">Crossing recorded &middot; ended ${endedOn}</p>
+        <h2 class="lc-vic-state">${projTotal && !projCarried ? "Every required Project reached Victory." : `${projWon} of ${projTotal} Projects won; ${projCarried} left unfinished.`}</h2>
+      </div>
+      <div class="lc-pace-track">
+        <div class="lc-pace-rule"><i class="lc-pace-elapsed" style="width:100%"></i><span class="lc-pace-mark is-work" style="left:${workPct}%" title="${crossed} of ${totalTasks} required Tasks crossed"></span></div>
+        <div class="lc-pace-read"><span><b>${workPct}%</b> of the work done</span><span>Season complete</span><span><b>${m.timing.weeks}</b> weeks sailed</span></div>
+      </div>
+    </section>`
+      + `<div class="lc-victory-grid"><div class="lc-victory-col">${remaining}${completed}${wake}</div><div class="lc-victory-col">${pace}${bearingsPanel}${ending}</div></div>`;
+  }
   return `<section class="lc-panel lc-rail-star lc-vic-head ${reached ? "is-reached" : ""}">
       <div class="lc-vic-head-main">
         <p class="lc-kicker">Distance to Victory</p>
@@ -1688,18 +1940,18 @@ function seasonVictoryHtml(season, d) {
         </div>
         <div class="lc-pace-read">
           <span><b>${workPct}%</b> of the work</span>
-          <span class="${ahead >= 0 ? "is-ahead" : "is-behind"}">${verdict}</span>
+          <span class="${reached || m.pace.onTrack ? "is-ahead" : "is-behind"}">${verdict}</span>
           <span><b>${elapsed}%</b> of the Season</span>
         </div>
         <div class="lc-pace-figs">
-          <span><b>${d.remainingProjects.length}</b> Projects left</span>
-          <span><b>${d.openTasks}</b> open Tasks</span>
-          <span><b>${d.timing.remaining}</b> days left</span>
-          <span><b>${d.victories}</b>/${d.projects.length} Victories</span>
+          <span><b>${m.remainingProjects.length}</b> Projects left</span>
+          <span><b>${m.open}</b> open Tasks</span>
+          <span><b>${m.timing.remaining}</b> days left</span>
+          <span><b>${m.victories}</b>/${m.projects.length} Victories</span>
         </div>
       </div>
     </section>`
-    + `<div class="lc-victory-grid">${remaining}${pace}${completed}${bearingsPanel}${wake}${ending}</div>`;
+    + `<div class="lc-victory-grid"><div class="lc-victory-col">${remaining}${completed}${wake}</div><div class="lc-victory-col">${pace}${bearingsPanel}${ending}</div></div>`;
 }
 
 function calMonthKey(date) { return `${date.getFullYear()}-${date.getMonth()}`; }
@@ -1770,16 +2022,8 @@ function calendarGridHtml(reference, {compact = false, season = null} = {}) {
 
 function calendarHtml(season) {
   const ref = seasonCalRef(season);
-  const needles = needleDates();
-  const health = healthDates();
-  const days = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
-  let inSeason = 0, marked = 0;
-  for (let d = 1; d <= days; d += 1) {
-    const iso = dateIso(new Date(ref.getFullYear(), ref.getMonth(), d, 12));
-    if (iso < season.start_date || iso > season.end_date || iso > todayIso()) continue;
-    inSeason += 1;
-    if (needles.has(iso) || health.has(iso)) marked += 1;
-  }
+  // "marked" means a Project Task crossed, here as everywhere else
+  const {marked, sofar: inSeason} = M.monthMarks(state, ref.getFullYear(), ref.getMonth(), todayIso(), {start: season.start_date, end: season.end_date});
   const step = (delta) => {
     const probe = new Date(ref.getFullYear(), ref.getMonth() + delta, 1, 12);
     const first = new Date(parseDate(season.start_date).getFullYear(), parseDate(season.start_date).getMonth(), 1, 12);
@@ -1838,14 +2082,17 @@ function renderMapOverview() {
   const horizon = horizonSeason();
   qs("[data-season-route]").innerHTML = route.length ? route.map(season => {
     const projects = state.projects.filter(project => project.season_id === season.id);
-    const victories = projects.filter(project => project.state === "victory").length;
+    // An ended Season's Projects may have sailed on; its passages still count them.
+    const sailed = (state.passages || []).filter(passage => passage.season_id === season.id && passage.outcome !== "left");
+    const projectCount = season.status === "closed" && sailed.length ? sailed.length : projects.length;
+    const victories = season.status === "closed" && sailed.length ? sailed.filter(passage => passage.outcome === "victory").length : projects.filter(project => project.state === "victory").length;
     const focus = seasonFocusStats(season);
     const weeks = seasonTiming(season).weeks;
     const isHorizon = horizon?.id === season.id;
     const measures = season.start_date <= todayIso() ? seasonMeasures(season) : null;
     const rate = measures && measures.elapsed ? Math.round(measures.markedRate) : null;
     return `<button type="button" class="lc-route-card ${season.status === "active" ? "is-current" : ""} ${season.status === "draft" ? "is-draft" : ""}" data-route-season="${season.id}"><div><p class="lc-kicker">${isHorizon ? "The Horizon · next Season" : `Season ${season.sequence}`} · ${fmtDate(season.start_date, {month: "short"})}–${fmtDate(season.end_date, {month: "short", year: "numeric"})}</p><span class="lc-route-status">${season.status === "closed" ? "Crossing recorded" : season.status === "active" ? "Current Season" : isHorizon ? "Horizon" : "Drafted future"}</span></div><div><p class="lc-label">North Star · ${esc(season.ambition_title || "No Ambition")}</p><h3>${esc(season.north_star)}</h3></div><div class="lc-progress-track"><div class="lc-progress-fill ${season.status === "active" ? "" : "lc-progress-fill--navy"}" style="--progress:${rate || 0}%"></div></div>`
-      + `<div class="lc-route-card-footer">${rate == null ? "Not yet begun" : `${rate}% marked`} · ${victories} Victor${victories === 1 ? "y" : "ies"}<br>${weeks} weeks · ${projects.length} Projects · ${focus.mainComplete}/${focus.mainTotal} Main</div></button>`;
+      + `<div class="lc-route-card-footer">${rate == null ? "Not yet begun" : `${rate}% marked`} · ${victories} Victor${victories === 1 ? "y" : "ies"}<br>${weeks} weeks · ${projectCount} Project${projectCount === 1 ? "" : "s"} · ${focus.mainComplete}/${focus.mainTotal} Main</div></button>`;
   }).join("") : `<div class="lc-empty">Plot a Season to begin the route.</div>`;
   qsa("[data-route-season]").forEach(button => button.addEventListener("click", () => openSeason(button.dataset.routeSeason)));
   const season = activeSeason();
@@ -1882,7 +2129,7 @@ function renderAmbitions() {
     const tone = isNorthStar ? "star" : ["sea", "brass", "olive"][index % 3];
     return `<button type="button" class="lc-ambition-card lc-top-${tone} ${isNorthStar ? "is-north-star" : ""}" data-ambition-card="${ambition.id}">`
       + `<p class="lc-kicker">${isNorthStar ? "Current North Star" : "Ambition"}</p>`
-      + `<h2>${esc(ambition.title)}</h2><p>${esc(ambition.description || "No description yet.")}</p>`
+      + `<h2>${esc(ambition.title)}</h2>${ambitionDescriptionHtml(ambition.description, {compact: true})}`
       + `<div class="lc-progress-track"><div class="lc-progress-fill" style="--progress:${progress}%"></div></div>`
       + `<div class="lc-ambition-stats"><span>${seasons.length} Season${seasons.length === 1 ? "" : "s"}</span><span>${victories} Victories</span><span>${projects.length} Projects</span></div></button>`;
   }).join("") : `<div class="lc-empty"><h2>${archived.length ? "Every Ambition is archived" : "No Ambitions yet"}</h2><p>Ambitions are enduring directions. Create one before plotting a Season.</p></div>`) + archiveShelf;
@@ -1942,8 +2189,8 @@ function openAmbitionDetail(id) {
     </details>`;
 
   qs("[data-ambition-detail]", dialog).innerHTML = `
-    <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction${isNorthStar ? " · current North Star" : ""}${isArchived(ambition) ? " · archived" : ""}</p><h2>${esc(ambition.title)}</h2></div><button type="button" data-close-ambition aria-label="Close">×</button></div>
-    <p>${esc(ambition.description || "No description written yet.")}</p>
+    <div class="lc-dialog-heading"><div><p class="lc-kicker">Enduring direction${isNorthStar ? " · current North Star" : ""}${isArchived(ambition) ? " · archived" : ""}</p><h2>${esc(ambition.title)}</h2></div><div class="lc-dialog-heading-tools"><button type="button" class="lc-secondary-button lc-private-control" data-edit-ambition>Edit</button><button type="button" data-close-ambition aria-label="Close">×</button></div></div>
+    <div class="lc-amb-description">${ambitionDescriptionHtml(ambition.description)}</div>
     <div class="lc-amb-stats">
       <div><strong>${seasons.length}</strong><span>Seasons steered</span></div>
       <div><strong>${byState("victory").length}</strong><span>Victories</span></div>
@@ -1960,6 +2207,7 @@ function openAmbitionDetail(id) {
     ${dangerZone}
   `;
   qs("[data-close-ambition]", dialog).addEventListener("click", () => dialog.close());
+  qs("[data-edit-ambition]", dialog)?.addEventListener("click", () => { dialog.close(); openAmbitionForm(ambition); });
   qsa("[data-archive-ambition], [data-restore-ambition]", dialog).forEach(button => button.addEventListener("click", async () => {
     const archiving = button.hasAttribute("data-archive-ambition");
     if (archiving && archiveConsequence && !window.confirm(`Archive “${ambition.title}”?\n\n${archiveConsequence}`)) return;
@@ -2011,12 +2259,66 @@ function renderSeasonArchive() {
 }
 
 function projectTaskRow(value = "") {
-  return `<div class="lc-task-editor-row"><input type="text" data-task-input placeholder="A task this Project needs" value="${esc(value)}"><button type="button" class="lc-task-editor-remove" data-remove-task-row aria-label="Remove task">×</button></div>`;
+  return `<div class="lc-task-editor-row"><input type="text" data-task-input placeholder="A task this Project needs" aria-label="A task this Project needs" value="${esc(value)}"><button type="button" class="lc-task-editor-remove" data-remove-task-row aria-label="Remove task">×</button></div>`;
 }
 
 /* ---- phrase + description editor (Bearings, Principles) ---- */
-function pairRow(phrase = "", detail = "") {
-  return `<div class="lc-pair-row"><input type="text" data-pair-phrase placeholder="Phrase" value="${esc(phrase)}"><input type="text" data-pair-detail placeholder="Why it matters (optional)" value="${esc(detail)}"><button type="button" class="lc-task-editor-remove" data-remove-pair-row aria-label="Remove">×</button></div>`;
+function pairRow(phrase = "", detail = "", editor = null) {
+  const phraseHint = editor?.dataset.pairPlaceholder || "Phrase";
+  const detailHint = editor?.dataset.pairDetailPlaceholder || "Why it matters (optional)";
+  return `<div class="lc-pair-row"><input type="text" data-pair-phrase placeholder="${esc(phraseHint)}" aria-label="${esc(phraseHint)}" value="${esc(phrase)}"><input type="text" data-pair-detail placeholder="${esc(detailHint)}" aria-label="${esc(detailHint)}" value="${esc(detail)}"><button type="button" class="lc-task-editor-remove" data-remove-pair-row aria-label="Remove this line">×</button></div>`;
+}
+
+/* ---- Ambitions: a name, one line on what it is, then numbered points ----
+   Stored in `description` as the subtitle on its first line and one point per
+   following line ("Point | what it means"). An older single paragraph such as
+   "Think widely. 1. Great Green Trench - a vision… 2. Civilisation…" is read
+   the same way, so nothing written before needs rewriting. */
+function ambitionParts(description) {
+  // only trailing space is trimmed: an empty first line means "no subtitle"
+  const text = String(description || "").replace(/\s+$/, "");
+  if (!text.trim()) return {subtitle: "", points: []};
+  const lines = text.split(/\r?\n/).map(line => line.trim());
+  let subtitle, rawPoints;
+  if (lines.length > 1) {
+    subtitle = lines[0];
+    rawPoints = lines.slice(1).filter(Boolean);
+  } else {
+    // one paragraph with an inline "1. … 2. …" list
+    const pieces = text.split(/(?:^|\s)\d{1,2}[.)]\s+/);
+    subtitle = pieces.shift().trim();
+    rawPoints = pieces;
+  }
+  const points = rawPoints.map(raw => {
+    const clean = raw.replace(/^\s*(?:\d{1,2}[.)]|[-•*])\s+/, "").trim();
+    if (clean.includes("|")) return directionParts(clean);
+    const dash = clean.match(/^(.{2,80}?)\s+[-–—:]\s+(.+)$/);
+    return dash ? {title: dash[1].trim(), detail: dash[2].trim()} : {title: clean, detail: ""};
+  }).filter(point => point.title);
+  return {subtitle, points};
+}
+
+function ambitionDescriptionHtml(description, {compact = false} = {}) {
+  const {subtitle, points} = ambitionParts(description);
+  if (!subtitle && !points.length) return `<p class="lc-amb-sub is-empty">No description yet.</p>`;
+  const list = points.length
+    ? `<ol class="lc-amb-points${compact ? " is-compact" : ""}">${points.map(point => `<li><strong>${esc(point.title)}</strong>${point.detail && !compact ? `<span>${esc(point.detail)}</span>` : ""}</li>`).join("")}</ol>`
+    : "";
+  return `${subtitle ? `<p class="lc-amb-sub">${esc(subtitle)}</p>` : ""}${list}`;
+}
+
+function openAmbitionForm(ambition = null) {
+  const dialog = document.getElementById("ambition-dialog");
+  const form = qs('[data-form="ambition"]', dialog);
+  const {subtitle, points} = ambitionParts(ambition?.description);
+  form.reset();
+  form.elements.ambition_id.value = ambition?.id || "";
+  form.elements.title.value = ambition?.title || "";
+  form.elements.subtitle.value = subtitle;
+  fillPairEditor(qs("[data-pair-editor]", form), points.map(point => point.detail ? `${point.title} | ${point.detail}` : point.title));
+  qs("[data-ambition-form-title]", form).textContent = ambition ? "Edit the Ambition" : "Create an Ambition";
+  qs("[data-ambition-submit]", form).textContent = ambition ? "Save" : "Create";
+  dialog.showModal();
 }
 
 function bindPairRows() {
@@ -2039,7 +2341,7 @@ function fillPairEditor(editor, value) {
     : String(value || "").split(/\r?\n/).map(item => item.trim()).filter(Boolean);
   const parts = list.map(directionParts);
   while (parts.length < 3) parts.push({title: "", detail: ""});
-  rows.innerHTML = parts.map(part => pairRow(part.title, part.detail)).join("");
+  rows.innerHTML = parts.map(part => pairRow(part.title, part.detail, editor)).join("");
   bindPairRows();
 }
 
@@ -2110,18 +2412,28 @@ function populateDailyTaskPicker() {
 function populateForms() {
   // An archived Ambition keeps its record but takes no new Seasons or Projects.
   const ambitionOptions = state.ambitions.filter(item => !isArchived(item)).map(item =>`<option value="${item.id}">${esc(item.title)}</option>`).join("");
-  const seasonOptions = state.seasons.map(item => `<option value="${item.id}">Season ${item.sequence}: ${esc(item.name || item.north_star)}${item.status === "active" ? " — current" : ""}</option>`).join("");
   qsa('select[name="ambition_id"]').forEach(select => {
     const blank = select.closest('[data-form="project"]') ? `<option value="" disabled ${select.value ? "" : "selected"}>Choose an Ambition</option>` : "";
     select.innerHTML = blank + ambitionOptions;
   });
-  qsa('select[name="season_id"]').forEach(select => { select.innerHTML = `<option value="">No Season yet</option>` + seasonOptions; });
+  // A new Project can be plotted into the crossing under way or the Horizon,
+  // never into a Season that has closed. It defaults to the current Season.
+  qsa("[data-project-season]").forEach(select => {
+    const current = activeSeason();
+    const horizon = horizonSeason();
+    const chosen = select.value;
+    select.innerHTML = `<option value="">No Season yet</option>`
+      + (current ? `<option value="${current.id}">Season ${current.sequence}: ${esc(current.name || current.north_star)} — current</option>` : "")
+      + (horizon ? `<option value="${horizon.id}">The Horizon: ${esc(horizon.name || horizon.north_star)}</option>` : "");
+    select.value = [current?.id, horizon?.id].includes(chosen) && chosen ? chosen : (current?.id || "");
+  });
   const focusSelect = qs('[data-form="main_focus"] select[name="project_id"]');
   if (focusSelect) {
-    // An On Course Project with no Season yet joins the active one when it is chosen.
+    // An On Course Project with no Season yet, or whose Season has closed, joins
+    // the active one when it is chosen.
     const season = activeSeason();
     const eligible = season
-      ? state.projects.filter(project => project.state === "on_course" && (!project.season_id || project.season_id === season.id))
+      ? state.projects.filter(project => project.state === "on_course" && (withoutOpenSeason(project) || project.season_id === season.id))
       : [];
     focusSelect.innerHTML = eligible.map(project => `<option value="${project.id}">${esc(project.title)}</option>`).join("");
     // An empty dropdown says nothing; say why there is nothing to choose.
@@ -2186,13 +2498,19 @@ function formData(form) {
     data.season_id = activeSeason()?.id || null;
     data.operating_bearing = serializePairEditor(qs("[data-pair-editor]", form)).join("\n");
   }
+  if (form.dataset.form === "ambition") {
+    const points = serializePairEditor(qs("[data-pair-editor]", form));
+    data.description = [String(data.subtitle || "").trim(), ...points].filter((line, index) => line || (index === 0 && points.length)).join("\n");
+    delete data.subtitle;
+    if (!data.ambition_id) delete data.ambition_id;
+  }
   if (form.dataset.form === "season") {
     delete data.duration_weeks;
     data.operating_bearing = serializePairEditor(qs("[data-pair-editor]", form)).join("\n");
   }
   if (form.dataset.form === "project") {
     data.tasks = qsa("[data-task-input]", form).map(input => input.value.trim()).filter(Boolean);
-    delete data.season_id;
+    if (!data.season_id) delete data.season_id;
   }
   return data;
 }
@@ -2229,6 +2547,7 @@ function bindEvents() {
   qsa("[data-map-view-button]").forEach(button => button.addEventListener("click", () => setMapView(button.dataset.mapViewButton)));
   qsa("[data-appearance-button]").forEach(button => button.addEventListener("click", () => applyAppearance(button.dataset.appearanceButton)));
   qsa("[data-open-dialog]").forEach(button => button.addEventListener("click", () => {
+    if (button.dataset.openDialog === "ambition-dialog") { openAmbitionForm(); return; }
     populateForms();
     if (button.dataset.openDialog === "project-dialog") resetProjectTaskEditor();
     const dialog = document.getElementById(button.dataset.openDialog);
@@ -2244,7 +2563,8 @@ function bindEvents() {
     if (rows.children.length >= MAX_PROJECT_TASKS) event.target.disabled = true;
   });
   qsa("[data-add-pair-row]").forEach(button => button.addEventListener("click", () => {
-    qs("[data-pair-rows]", button.closest("[data-pair-editor]")).insertAdjacentHTML("beforeend", pairRow());
+    const editor = button.closest("[data-pair-editor]");
+    qs("[data-pair-rows]", editor).insertAdjacentHTML("beforeend", pairRow("", "", editor));
     bindPairRows();
   }));
   qsa("[data-project-filter]").forEach(button => button.addEventListener("click", () => {
@@ -2262,10 +2582,13 @@ function bindEvents() {
     const type = form.dataset.form;
     const actions = {profile: "save_profile", bearings: "save_season_bearings", ambition: "create_ambition", season: "create_season", project: "create_project", main_focus: "set_main_focus", health_focus: "set_health_focus", daily_plan: "set_daily_plan", reflection: "save_closing_reflection"};
     try {
-      await act(actions[type], formData(form));
+      const payload = formData(form);
+      await act(type === "ambition" && payload.ambition_id ? "update_ambition" : actions[type], payload);
       form.closest("dialog").close();
       if (!["profile", "health_focus", "main_focus"].includes(type)) form.reset();
       showToast(`${type.replace("_", " ")} saved.`);
+      // A Season begun straight away took its unfinished Projects aboard; offer the rest.
+      if (type === "season" && payload.status === "active" && activeSeason() && aboardCandidates(activeSeason(), "join").length) openAboard(activeSeason(), "join");
     } catch (error) { showToast(error.message, true); }
   }));
   window.addEventListener("hashchange", () => {
