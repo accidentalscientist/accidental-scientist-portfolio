@@ -1,0 +1,50 @@
+/* StillPoint app only: the page without the website around it. */
+html, body { min-height: 100%; background: var(--bg-primary, #f4f0e6); }
+body.sp-app { margin: 0; }
+.sp-app__main {
+  /* clear the phone's status bar, camera cut-out and gesture bar */
+  /* Capacitor sets --safe-area-inset-*; env() covers WebViews that report insets themselves */
+  padding: calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 12px) 16px
+           calc(max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) + 16px);
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+/* no text selection or tap flash on a meditation instrument */
+body.sp-app { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+/* Signing in, inside "How to meditate": the same quiet type as the guide,
+   a plain two-field form, nothing that reads as an app login screen. */
+.sp-account__status { margin: 0; }
+.sp-account__status strong { font-weight: 600; color: var(--text-primary); }
+.sp-account__form { margin-top: 0.9rem; display: grid; gap: 0.7rem; max-width: 20rem; }
+.sp-account__form[hidden] { display: none; }
+.sp-account__field { display: grid; gap: 0.3rem; margin: 0; font-size: 0.85rem; color: var(--text-secondary); }
+.sp-account__field input {
+  font: inherit;
+  font-size: 1rem; /* 16px or more, so the phone doesn't zoom in on focus */
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  -webkit-user-select: text; user-select: text;
+}
+.sp-account__field input:focus { outline: 2px solid var(--accent-color); outline-offset: 1px; border-color: transparent; }
+.sp-account__error { margin: 0; font-size: 0.85rem; color: var(--accent-warm); }
+.sp-account__error[hidden] { display: none; }
+.sp-account__actions { display: flex; align-items: center; gap: 1.25rem; }
+.sp-account__submit {
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.5rem 1.4rem;
+  border: 1px solid var(--accent-color);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent-color);
+}
+.sp-account__submit:disabled { opacity: 0.5; }
+/* "Sign in" inside the notice under the timer reads as a link */
+.stillpoint__notice-link {
+  background: none; border: 0; padding: 0; font: inherit; color: inherit;
+  text-decoration: underline; text-underline-offset: 3px;
+}

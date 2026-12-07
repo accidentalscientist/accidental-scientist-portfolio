@@ -53,6 +53,12 @@
   font-size: 1rem;
   line-height: 1.75;
 }
+/* Set as one even block under the headline, so the last pillar no longer
+   hangs off a ragged right edge. Phones keep a ragged edge, where justified
+   text opens gaps between words. */
+@media (min-width: 576px) {
+  .portfolio-hero__intro { text-align: justify; text-align-last: left; hyphens: auto; text-wrap: pretty; }
+}
 
 .portfolio-hero__actions {
   display: flex;

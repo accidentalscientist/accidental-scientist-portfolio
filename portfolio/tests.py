@@ -395,3 +395,82 @@ class CanonicalHostTests(_TestCase):
     def test_life_compass_declares_its_canonical(self):
         response = self.client.get(_reverse('life_compass:home'), **self.WWW)
         self.assertContains(response, '<link rel="canonical" href="https://accidentalscientist.net/life-compass/">')
+@_override_settings(ALLOWED_HOSTS=['testserver'])
+class EditorUploadTests(_TestCase):
+    """The article editor's image upload wrote files for anyone until 2.10.1."""
+
+    def setUp(self):
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+
+    def _png(self):
+        import io
+        from PIL import Image
+        buffer = io.BytesIO()
+        Image.new('RGB', (4, 4), 'red').save(buffer, 'PNG')
+        buffer.seek(0)
+        buffer.name = 'probe.png'
+        return buffer
+
+    def _stored(self):
+        return [name for _, _, files in os.walk(self.media) for name in files]
+
+    def test_an_anonymous_visitor_cannot_upload(self):
+        with _override_settings(MEDIA_ROOT=self.media):
+            response = self.client.post('/markdownx/upload/', {'image': self._png()}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+            self.assertEqual(response.status_code, 302)
+            self.assertIn('/admin/login/', response['Location'])
+            self.assertEqual(self._stored(), [])
+
+    def test_a_signed_in_non_staff_user_cannot_upload(self):
+        from django.contrib.auth.models import User
+        User.objects.create_user('reader', password='pw12345a')
+        self.client.login(username='reader', password='pw12345a')
+        with _override_settings(MEDIA_ROOT=self.media):
+            self.client.post('/markdownx/upload/', {'image': self._png()}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+            self.assertEqual(self._stored(), [])
+
+    def test_staff_can_still_upload_from_the_editor(self):
+        from django.contrib.auth.models import User
+        User.objects.create_user('editor', password='pw12345a', is_staff=True)
+        self.client.login(username='editor', password='pw12345a')
+        with _override_settings(MEDIA_ROOT=self.media):
+            response = self.client.post('/markdownx/upload/', {'image': self._png()}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(len(self._stored()), 1)
+
+    def test_svg_is_no_longer_an_accepted_upload_type(self):
+        from django.conf import settings
+        self.assertNotIn('image/svg+xml', settings.MARKDOWNX_UPLOAD_CONTENT_TYPES)
+        self.assertEqual(_reverse('markdownx_upload'), '/markdownx/upload/')
+@_override_settings(ALLOWED_HOSTS=['testserver'])
+class LoginThrottleTests(_TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        cache.clear()
+        User.objects.create_user('owner', password='right-password-1')
+
+    def _attempt(self, path, password, ip='203.0.113.9'):
+        return self.client.post(path, {'username': 'owner', 'password': password}, HTTP_X_FORWARDED_FOR=ip)
+
+    def test_ten_failures_lock_out_further_attempts_from_that_address(self):
+        for _ in range(10):
+            self.assertEqual(self._attempt('/life-compass/login/', 'wrong').status_code, 200)
+        self.assertEqual(self._attempt('/life-compass/login/', 'right-password-1').status_code, 429)
+        self.assertEqual(self._attempt('/admin/login/', 'wrong').status_code, 429)
+        # another address is unaffected
+        self.assertEqual(self._attempt('/life-compass/login/', 'right-password-1', ip='198.51.100.7').status_code, 302)
+
+    def test_a_forged_first_forwarded_address_does_not_dodge_the_count(self):
+        for n in range(10):
+            self._attempt('/life-compass/login/', 'wrong', ip=f'10.0.0.{n}, 203.0.113.9')
+        self.assertEqual(self._attempt('/life-compass/login/', 'right-password-1', ip='10.9.9.9, 203.0.113.9').status_code, 429)
+
+    def test_a_successful_sign_in_clears_the_count(self):
+        for _ in range(9):
+            self._attempt('/life-compass/login/', 'wrong')
+        self.assertEqual(self._attempt('/life-compass/login/', 'right-password-1').status_code, 302)
+        self.client.logout()
+        for _ in range(9):
+            self._attempt('/life-compass/login/', 'wrong')
+        self.assertEqual(self._attempt('/life-compass/login/', 'right-password-1').status_code, 302)

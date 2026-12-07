@@ -54,6 +54,14 @@ ALLOWED_HOSTS = config('ALLOWED_HOSTS', cast=lambda v: v.split(','))
 # never declares itself the canonical copy of a page.
 SITE_URL = config('SITE_URL', default='https://accidentalscientist.net').rstrip('/')
 
+# Pages allowed to call StillPoint's app API from another origin: the phone
+# app's own page (https://localhost on Android, capacitor://localhost on iOS).
+# The API takes a token, never a cookie, so no other site gains anything.
+STILLPOINT_APP_ORIGINS = config(
+    'STILLPOINT_APP_ORIGINS', default='https://localhost,capacitor://localhost',
+    cast=lambda value: [origin.strip() for origin in value.split(',') if origin.strip()],
+)
+
 
 # ── Production security (applied only when DEBUG is off) ──────────────
 # The zero-risk headers are always on in production. SSL redirect and HSTS
@@ -112,6 +120,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'simple_history.middleware.HistoryRequestMiddleware',
+    'config.login_throttle.LoginThrottleMiddleware',
 ]
 
 # Django's own default (/accounts/profile/) doesn't exist on this site and
@@ -223,6 +232,11 @@ COMPRESS_OFFLINE = False
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Article editor uploads (staff only, see config/urls.py). No SVG: an SVG is a
+# document that can carry script, and it would be served from this domain.
+MARKDOWNX_UPLOAD_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+MARKDOWNX_UPLOAD_MAX_SIZE = 10 * 1024 * 1024
 
 # markdown settings
 MARKDOWN2_EXTRAS = [

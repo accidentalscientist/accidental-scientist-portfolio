@@ -1,0 +1,30 @@
+[Unit]
+Description=Accidental Scientist World Ledger monthly data refresh
+Documentation=https://accidentalscientist.net/world-ledger/
+After=network-online.target
+Wants=network-online.target
+# A source that is down gets two more tries, two hours apart, then waits for next month.
+StartLimitIntervalSec=1d
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=thibault
+Group=thibault
+WorkingDirectory=/home/thibault/accidental-scientist-portfolio
+Environment=PYTHONUNBUFFERED=1
+# --guard refuses to publish a refresh that fails the checks (data going
+# backwards, China or India missing, too many economies leaving the cohort);
+# the site then keeps serving what it had and the reason is in the journal.
+ExecStart=/home/thibault/accidental-scientist-portfolio/venv/bin/python manage.py refresh_world_lens_data --guard --output-dir world_lens/data/live
+TimeoutStartSec=2h
+Restart=on-failure
+RestartSec=2h
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/thibault/accidental-scientist-portfolio/world_lens/data
+
+[Install]
+WantedBy=multi-user.target

@@ -48,3 +48,24 @@ class StillpointSession(models.Model):
 
     def __str__(self):
         return f"{self.user} — {self.completed_at}"
+
+
+class AppToken(models.Model):
+    """A sign-in held by the StillPoint phone app.
+
+    The app signs in once with the site's username and password and keeps
+    the token it is given, rather than a browser session cookie. Only a
+    SHA-256 digest of the token is stored, so a copy of the database can't
+    be used to sign in. Deleting a row here signs that phone out.
+    """
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='stillpoint_app_tokens')
+    digest = models.CharField(max_length=64, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'app sign-in'
+
+    def __str__(self):
+        return f"{self.user} — app sign-in {self.created_at:%d %b %Y}"

@@ -361,18 +361,45 @@ Registry changes require a reviewed JSON diff, a dry run, a database backup, a r
 
 ## 3.6 World Ledger
 
-World Ledger has no weekly production job. Build it in a reviewed development environment:
+World Ledger has two copies of its data, and the page shows whichever was generated more recently (`meta.generated_at`):
+
+- **The reviewed copy**, `world_lens/data/world_lens.json` and `world_lens_v2.json`, kept in git and shipped with releases.
+- **The monthly copy**, `world_lens/data/live/`, written on the server by the `world-ledger-refresh` timer (section 4) and ignored by git, so `git pull` never collides with it.
+
+Neither source year is fixed in code. Each run dates its own scoring window: it ends at the latest year for which the World Bank has real GDP growth for at least 85% of economies, runs ten years back from there, and accepts "latest" values up to five years older than that end year. It uses the newest year Harvard's Atlas has trade for. `--end-year` and `--atlas-year` override this detection.
+
+The monthly job runs with `--guard`, which refuses to publish, and leaves the site on its current data, if:
+
+- either dataset would go backwards in years;
+- China or India would leave a cohort; or
+- more than 15% of a cohort would change in one run.
+
+The refusal and its reasons are in the journal. A refusal is not a fault to clear by hand. It means a person should look: run the same refresh locally, compare, and if the change is real, ship it as a reviewed release.
+
+To refresh and review locally (the reviewed copy):
 
 ```powershell
-venv\Scripts\python.exe manage.py refresh_world_lens_data
+venv\Scripts\python.exe manage.py refresh_world_lens_data --guard
 venv\Scripts\python.exe manage.py test world_lens
 ```
 
-Inspect the generated `world_lens/data/world_lens.json` diff, cohort membership, source vintages, missingness, and ranking changes. Commit the reviewed JSON and deploy it with a site release. Do not regenerate it unreviewed on the production server.
+Each write keeps the file it replaced as `<name>.previous.json` beside it (ignored by git). On the server, to undo a monthly refresh, copy `world_lens/data/live/world_lens.previous.json` over `world_lens.json`, and do the same for `_v2`. To drop the monthly copy entirely, delete `world_lens/data/live/` and the reviewed copy is served again. Neither needs a restart, because the page reads the files on each request.
 
 ## 3.7 StillPoint media
 
 Upload guided meditation audio through **Admin → Stillpoint → Guided meditations**. Files must be MP3. Confirm media backup coverage and play the uploaded item from the public page.
+
+### The Android app
+
+The app is built on the Windows PC and installed by hand; nothing is published to a store. From the repository root in PowerShell:
+
+```powershell
+.\stillpoint_app\build-apk.ps1
+```
+
+It needs Java 21 in `%LOCALAPPDATA%\Programs\jdk-21` and the Android SDK in `C:\thibault\code\android-sdk` (`.\stillpoint_app\check-tools.ps1` reports both), and writes `stillpoint_app\StillPoint.apk`. Copy that to the phone's Internal storage → Download over USB and open it there; a new build installs over the old one and keeps its sits and sign-in. Rebuild after any change to StillPoint's timer, styles or bells, since the app carries its own copies.
+
+The app signs in to the live site, so its sign-in works only once the site has migration `stillpoint.0004`. Each phone that signs in appears under **Admin → Stillpoint → App sign-ins**; delete a row to sign that phone out. Its sits are unaffected.
 
 ## 3.8 Life Compass interface
 
@@ -387,13 +414,27 @@ The `personal_dashboard` repository and its compiled `index.html`, `strategy.htm
 
 # 4. Scheduler setup and verification
 
-Use the single timezone-aware persistent systemd timer supplied in `nem_dashboard/deploy/`. The suite command runs its source families sequentially, continues attempting later sources after a failure, and exits non-zero with a combined failure summary so the journal tells the whole story.
+Use the timezone-aware persistent systemd timers supplied in `nem_dashboard/deploy/` and `world_lens/deploy/`. The NEM suite command runs its source families sequentially, continues attempting later sources after a failure, and exits non-zero with a combined failure summary so the journal tells the whole story.
 
 | Job | Intended schedule | Command |
 |---|---|---|
 | NEM Dashboard suite | Monday 09:00 Australia/Sydney | `refresh_nem_suite` |
+| World Ledger | 1st of each month, 06:00 Australia/Sydney | `refresh_world_lens_data --guard --output-dir world_lens/data/live` (units in `world_lens/deploy/`; a failed run retries twice, two hours apart) |
 
-Install and activate it as a server administrator:
+Install and activate the World Ledger timer the same way, after the release that contains it is deployed:
+
+```bash
+cd /home/thibault/accidental-scientist-portfolio
+sudo -u thibault venv/bin/python manage.py refresh_world_lens_data --guard --output-dir world_lens/data/live
+sudo cp world_lens/deploy/world-ledger-refresh.service /etc/systemd/system/
+sudo cp world_lens/deploy/world-ledger-refresh.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+systemd-analyze calendar '*-*-01 06:00:00 Australia/Sydney'
+sudo systemctl enable --now world-ledger-refresh.timer
+systemctl list-timers world-ledger-refresh.timer --all
+```
+
+Install and activate the NEM suite as a server administrator:
 
 ```bash
 cd /home/thibault/accidental-scientist-portfolio
@@ -468,3 +509,51 @@ Bulk data refreshes are normally idempotent. Repair by re-running the reviewed d
 - **Stale analytical page:** inspect the project refresh record, command journal, source availability, and public currency label before changing data manually.
 - **Failed current-window gas refresh:** run coverage first; use archive or reviewed `--file` recovery if the retained source window has elapsed.
 - **ChargeTrace partial day:** retain visible warnings, inspect source receipts and registry expectations, and do not clip or invent missing storage observations.
+
+# 7. Local development and database access
+
+## 7.1 The local copy
+
+The Windows development copy lives in `C:\thibault\code\accidental-scientist-portfolio` with a Python 3.12 virtual environment in `venv\` (`py -3.12 -m venv venv`, then `venv\Scripts\python.exe -m pip install -r requirements.txt`, plus `requirements-ml.txt` to run the Price Lab tree-model tests). Its gitignored `.env` holds a generated `SECRET_KEY`, `DEBUG=True`, `ALLOWED_HOSTS=localhost,127.0.0.1` and the local database settings `DB_NAME=accidental_local`, `DB_USER=postgres`, `DB_PASSWORD=<local postgres password>`, `DB_HOST=localhost`, `DB_PORT=5432`. Never copy the production `.env` here.
+
+To refresh the local database from production: on the server, `pg_dump -Fc -h localhost -U thibault -d AccidentalScientist -f ~/accidental.dump` (reading the password from `.env` as in §2.1, never typing it into history) and `chmod 600` it; on Windows, `scp` it to `C:\thibault\code\accidental.dump`, then `dropdb -U postgres accidental_local`, `createdb -U postgres accidental_local` and `pg_restore -U postgres -d accidental_local --no-owner --no-privileges C:\thibault\code\accidental.dump`. Delete the dump on the server straight away and locally when finished: it contains user accounts and contact messages. Media is not in the dump, so local pages show missing images unless `media/` is copied too.
+
+If PowerShell refuses `venv\Scripts\Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and call `venv\Scripts\python.exe` directly. Stop a running `runserver` before upgrading packages: its auto-reloader can restart halfway through an install and fail with `No module named 'django.utils'`.
+
+## 7.2 pgAdmin: the local database
+
+pgAdmin 4 is installed with PostgreSQL 18 (Start menu: *pgAdmin 4*). The bundled *PostgreSQL 18* server entry usually already points at the local instance; if not, right-click *Servers* → *Register* → *Server…*:
+
+| Tab | Field | Value |
+|---|---|---|
+| General | Name | `Local (accidental_local)` |
+| Connection | Host name/address | `localhost` |
+| Connection | Port | `5432` |
+| Connection | Maintenance database | `postgres` |
+| Connection | Username | `postgres` |
+| Connection | Password | the local postgres password (the one in the local `.env`) |
+
+Expand *Databases → accidental_local → Schemas → public → Tables*. Table names are `app_model`, for example `life_compass_season`, `stillpoint_stillpointsession`, `nem_price_lab_regionprice`. Right-click a table → *View/Edit Data → First 100 Rows*, or open *Tools → Query Tool* for SQL. Anything can be tried locally: a fresh restore puts it back.
+
+## 7.3 pgAdmin: the production database, through SSH
+
+Production PostgreSQL listens only on the server itself, so pgAdmin reaches it through an SSH tunnel; no database port is opened to the internet. Register a second server:
+
+| Tab | Field | Value |
+|---|---|---|
+| General | Name | `PRODUCTION (read with care)` |
+| General | Background | a red colour, so the production tree can never be mistaken for the local one |
+| Connection | Host name/address | `localhost` (as seen from the server) |
+| Connection | Port | `5432` |
+| Connection | Maintenance database | `AccidentalScientist` |
+| Connection | Username | `thibault` |
+| Connection | Password | `DB_PASSWORD` from the server `.env`; leave *Save password* off |
+| SSH Tunnel | Use SSH tunneling | on |
+| SSH Tunnel | Tunnel host | `accidentalscientist.net` |
+| SSH Tunnel | Tunnel port | `22` |
+| SSH Tunnel | Username | `thibault` |
+| SSH Tunnel | Authentication | Password (the SSH login password), or Identity file if a key is set up later |
+
+To read the database password without printing the whole `.env`, run on the server `grep '^DB_PASSWORD=' /home/thibault/accidental-scientist-portfolio/.env | cut -d= -f2-` and copy it straight into pgAdmin; do not paste it into chats, notes or screenshots.
+
+Treat this connection as read-only. Every production change goes through the application, the Django admin, a management command or a migration, so that it is tested and recorded. If a manual correction is ever unavoidable, take a dump first (§2.3), write the statement in the Query Tool inside `BEGIN; … ;` and check the row count before `COMMIT;`. Never run `DELETE` or `UPDATE` without a `WHERE`, and never edit the `django_migrations` table.

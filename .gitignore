@@ -44,3 +44,13 @@ price_lab_export/
 # Owner-only reviews and clean-room public repository exports
 .private/
 .private_exports/
+
+# World Ledger: the monthly server refresh's output and each run's backup copy
+world_lens/data/live/
+world_lens/data/*.previous.json
+world_lens/data/*.tmp
+
+# StillPoint Android app: dependencies, the generated web folder and built apps
+stillpoint_app/node_modules/
+stillpoint_app/www/
+stillpoint_app/*.apk

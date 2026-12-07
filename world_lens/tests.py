@@ -103,3 +103,105 @@ class WorldLedgerGigaV2Tests(SimpleTestCase):
                         if item.get('approximated'):
                             self.assertIn('approximation_basis', item)
                             self.assertGreater(len(item['approximation_basis']), 0)
+
+
+class MonthlyRefreshTests(SimpleTestCase):
+    """The monthly server job writes to data/live; the page shows whichever
+    copy is newer, and --guard refuses a refresh that looks wrong."""
+
+    @staticmethod
+    def dataset(generated_at, cohort, score_end=2025, atlas_year=2024, label='Giga Dataset version 1.0'):
+        return {
+            'meta': {
+                'dataset': label, 'generated_at': generated_at, 'cohort_count': len(cohort),
+                'score_end': score_end, 'atlas_year': atlas_year,
+            },
+            'countries': [{'iso3': code} for code in cohort],
+        }
+
+    def test_the_newer_copy_is_published(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from . import views
+
+        with tempfile.TemporaryDirectory() as folder:
+            data_dir = Path(folder)
+            (data_dir / 'live').mkdir()
+            reviewed = self.dataset('2026-07-13T00:00:00+00:00', ['CHN', 'IND'])
+            live = self.dataset('2026-12-01T00:00:00+00:00', ['CHN', 'IND', 'USA'])
+            (data_dir / 'world_lens.json').write_text(json.dumps(reviewed), encoding='utf-8')
+            with mock.patch.object(views, 'DATA_DIR', data_dir), mock.patch.object(views, 'LIVE_DIR', data_dir / 'live'):
+                self.assertEqual(views.published_payload('world_lens.json'), reviewed)
+                (data_dir / 'live' / 'world_lens.json').write_text(json.dumps(live), encoding='utf-8')
+                self.assertEqual(views.published_payload('world_lens.json'), live)
+                # a release shipping newer reviewed data takes over again
+                newer = self.dataset('2027-01-15T00:00:00+00:00', ['CHN', 'IND'])
+                (data_dir / 'world_lens.json').write_text(json.dumps(newer), encoding='utf-8')
+                self.assertEqual(views.published_payload('world_lens.json'), newer)
+
+    def test_guard_accepts_a_normal_refresh(self):
+        from .management.commands.refresh_world_lens_data import Command
+
+        cohort = ['CHN', 'IND'] + [f'C{n:02d}' for n in range(46)]
+        moved = cohort[:-3] + ['N01', 'N02', 'N03']
+        self.assertEqual(Command._guard_problems(self.dataset('b', moved), self.dataset('a', cohort, 2024)), [])
+        self.assertEqual(Command._guard_problems(self.dataset('b', cohort), None), [])
+
+    def test_guard_refuses_churn_regression_and_a_missing_china(self):
+        from .management.commands.refresh_world_lens_data import Command
+
+        cohort = ['CHN', 'IND'] + [f'C{n:02d}' for n in range(46)]
+        churned = cohort[:-8] + [f'N{n:02d}' for n in range(8)]
+        self.assertIn('leave the cohort', ' '.join(Command._guard_problems(self.dataset('b', churned), self.dataset('a', cohort))))
+        older = self.dataset('b', cohort, score_end=2023)
+        self.assertIn('backwards', ' '.join(Command._guard_problems(older, self.dataset('a', cohort))))
+        no_china = self.dataset('b', ['USA'] + cohort[1:])
+        self.assertIn('China or India', ' '.join(Command._guard_problems(no_china, self.dataset('a', cohort))))
+
+
+class BlocTests(SimpleTestCase):
+    """Blocs: members added together, scored against the country cohort,
+    never ranked within it."""
+
+    def test_blocs_are_scored_but_take_no_rank(self):
+        for path in (DATA_PATH, DATA_PATH_V2):
+            if not path.is_file():
+                continue
+            payload = json.loads(path.read_text(encoding='utf-8'))
+            self.assertTrue(payload['blocs'])
+            for bloc in payload['blocs']:
+                self.assertTrue(bloc['bloc'])
+                for model in bloc['models'].values():
+                    self.assertIn('score', model)
+                    self.assertNotIn('default_rank', model)
+            # the cohort's ranks are still exactly 1..N, untouched by blocs
+            ranks = sorted(c['models']['power']['default_rank'] for c in payload['countries'])
+            self.assertEqual(ranks, list(range(1, payload['meta']['cohort_count'] + 1)))
+
+    def test_bloc_values_add_up_and_respect_coverage(self):
+        from . import blocs
+        from .management.commands.refresh_world_lens_data import INDICATORS, Command
+
+        def member(gdp, pop, inflation):
+            return {
+                'gdp_ppp': {'raw': gdp, 'year': 2025, 'observations': 1},
+                'population': {'raw': pop, 'year': 2025, 'observations': 1},
+                'inflation': {'raw': inflation, 'start_year': 2016, 'end_year': 2025, 'observations': 10},
+            }
+
+        prepared = {'AAA': member(900.0, 10.0, 2.0), 'BBB': member(100.0, 90.0, 12.0)}
+        atlas = {'locations_by_id': {}, 'bilateral': {}, 'products': {}, 'natural_resource_products': set()}
+        args = (prepared, {}, atlas, {'AAA', 'BBB'}, INDICATORS, Command._valid, (2016, 2025, 5))
+
+        values = blocs.build_bloc_values(['AAA', 'BBB'], *args)
+        self.assertEqual(values['gdp_ppp']['raw'], 1000.0)
+        self.assertEqual(values['population']['raw'], 100.0)
+        self.assertAlmostEqual(values['inflation']['raw'], 0.9 * 2.0 + 0.1 * 12.0)  # weighted by GDP
+
+        # a measure reported only by members holding under 90% of bloc GDP is left out
+        del prepared['BBB']['inflation']
+        prepared['BBB']['gdp_ppp']['raw'] = 200.0
+        values = blocs.build_bloc_values(['AAA', 'BBB'], *args)
+        self.assertNotIn('inflation', values)

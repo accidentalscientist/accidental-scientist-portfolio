@@ -70,7 +70,7 @@
 .world-lens__explainer-card { padding: .9rem 1rem; border: 1px solid var(--border-color); background: var(--bg-primary); }
 .world-lens__explainer-card h4 { margin: 0 0 .4rem; font-size: .92rem; }
 .world-lens__explainer-card p { margin: 0 0 .5rem; color: var(--text-secondary); font-size: .8rem; line-height: 1.45; }
-.world-lens__explainer-card small { color: var(--text-secondary); font-size: .66rem; opacity: .85; }
+.world-lens__explainer-card small { color: var(--text-secondary); font-size: .66rem; }
 
 @media (max-width: 620px) {
   .world-lens__explainer summary { grid-template-columns: 1fr; gap: .3rem; }
@@ -88,6 +88,7 @@
 .world-lens__controls { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); gap: 3rem; padding: 2rem 0; border-top: 3px double var(--border-strong); border-bottom: 1px solid var(--border-color); }
 .world-lens__controls > * { min-width: 0; }
 .world-lens__picker { display: grid; grid-template-columns: 1fr auto; gap: .6rem; }
+.world-lens__picker-note { margin: -.2rem 0 .7rem; color: var(--text-secondary); font-size: .78rem; line-height: 1.45; }
 .world-lens__picker .form-select { min-width: 0; width: 100%; background-color: var(--bg-secondary); color: var(--text-primary); border-color: var(--border-color); }
 .world-lens__add { border: 1px solid var(--border-strong); color: var(--text-primary); background: transparent; }
 .world-lens__add:disabled { opacity: .45; }
@@ -151,6 +152,12 @@
 .world-lens__hist-bar { fill: color-mix(in srgb, var(--text-primary) 24%, transparent); }
 .world-lens__bubble { stroke: var(--bg-primary); stroke-width: 1.2; }
 .world-lens__bubble.is-selected { stroke: var(--text-primary); stroke-width: 2.5; }
+/* Blocs: drawn apart from the countries, since they are not ranked among them */
+.world-lens__bloc-ring { stroke: var(--text-primary); stroke-width: 1.4; stroke-dasharray: 3 2; opacity: .75; }
+.world-lens__bloc-ring.is-selected { stroke-width: 2.5; stroke-dasharray: none; opacity: 1; }
+.world-lens__bloc-label { font-style: italic; }
+.world-lens__leaderboard li.is-bloc { border-left: 3px dashed var(--text-secondary); }
+.world-lens__leaderboard li.is-bloc .world-lens__rank { font-style: italic; }
 .world-lens__trade-panel,
 .world-lens__bridge-row { fill: color-mix(in srgb, var(--text-primary) 3.5%, transparent); stroke: var(--border-color); stroke-width: 1; }
 

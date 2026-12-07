@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh World Ledger data on the 1st of each month at 06:00 Australia/Sydney
+
+[Timer]
+OnCalendar=*-*-01 06:00:00 Australia/Sydney
+Persistent=true
+AccuracySec=1min
+Unit=world-ledger-refresh.service
+
+[Install]
+WantedBy=timers.target

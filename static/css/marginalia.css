@@ -17,23 +17,42 @@
 
 .edge-brick svg { display: block; height: 100%; }
 
-/* Kolam + Tamil Om: footer corner */
-.footer-kolam {
+/* ── Footer corner marks: fleur-de-lys (left), kolam + ௐ (right) ──
+   Drawn as readings on an instrument, each standing on a small graduated
+   arc. When the footer first scrolls into view the strokes draw themselves
+   in once (see footer script in base.html); with reduced motion, or without
+   JavaScript, they are simply there. */
+.footer-mark {
   position: absolute;
-  right: 18px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  bottom: 8px;
   color: var(--accent-warm);
-  opacity: 0.5;
+  opacity: 0.62;
   pointer-events: none;
 }
+.footer-mark svg { display: block; width: 100%; height: auto; overflow: visible; }
+.footer-fleur { left: 18px; width: 92px; }
+.footer-kolam { right: 18px; width: 122px; }
+.footer-mark .mark-line { stroke-width: 1.35; }
+.footer-mark .mark-fine { stroke-width: 0.8; opacity: 0.85; }
+.footer-mark .mark-scale { stroke-width: 1; }
+.footer-mark .mark-ticks { stroke-width: 0.8; }
+.footer-mark .mark-dot { fill: currentColor; stroke: none; }
+.footer-mark .mark-om { fill: currentColor; stroke: none; font-family: 'Noto Sans Tamil', serif; font-size: 25px; }
 
-.footer-om {
-  font-family: 'Noto Sans Tamil', serif;
-  font-size: 1.5rem;
-  line-height: 1;
+@media (prefers-reduced-motion: no-preference) {
+  .footer-mark.is-waiting .mark-line,
+  .footer-mark.is-waiting .mark-fine,
+  .footer-mark.is-waiting .mark-scale { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .footer-mark.is-waiting .mark-dot,
+  .footer-mark.is-waiting .mark-om,
+  .footer-mark.is-waiting .mark-ticks { opacity: 0; }
+  .footer-mark.is-drawn .mark-line,
+  .footer-mark.is-drawn .mark-fine,
+  .footer-mark.is-drawn .mark-scale { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1.8s cubic-bezier(.4, 0, .2, 1); }
+  .footer-mark.is-drawn .mark-scale { transition-duration: 1.1s; }
+  .footer-mark.is-drawn .mark-dot,
+  .footer-mark.is-drawn .mark-om,
+  .footer-mark.is-drawn .mark-ticks { opacity: 1; transition: opacity .9s ease 1.2s; }
 }
 
 /* Coastal-abbey watermark: faint backdrop behind the home hero */
@@ -50,26 +69,38 @@
   user-select: none;
 }
 
-/* Favicon page-mark: a small signature, placed differently per page */
+/* The sextant page-mark: the site's signature, placed in the margin at a new
+   spot and tilt each load (base.html script). It answers a hover: it comes
+   up to full strength and swings on its axis, the way an instrument settles. */
 .page-mark {
   position: fixed;
-  width: 34px;
-  height: 34px;
-  opacity: 0.5;
-  pointer-events: none;
+  width: 52px;
+  height: 52px;
+  opacity: 0.55;
   z-index: 1;
+  transform: rotate(var(--mark-rot, -6deg));
+  transform-origin: 50% 18%;  /* the sextant's pivot, at the top of its frame */
+  transition: opacity 0.35s ease, filter 0.35s ease;
 }
-
-.page-mark img { width: 100%; height: 100%; display: block; }
-
-.page-mark--home     { bottom: 92px; right: 26px;  transform: rotate(-8deg); }
-.page-mark--projects { bottom: 104px; left: 48px;  transform: rotate(7deg);  width: 30px; height: 30px; }
-.page-mark--blog     { top: 104px;  right: 28px;   transform: rotate(-5deg); width: 28px; height: 28px; }
-.page-mark--about    { top: 50%;    right: 30px;   transform: rotate(11deg); width: 38px; height: 38px; }
+.page-mark img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.page-mark:hover { opacity: 1; filter: saturate(1.25) drop-shadow(0 3px 6px rgba(184, 74, 26, 0.25)); }
+@media (prefers-reduced-motion: no-preference) {
+  .page-mark:hover { animation: mark-swing 1.6s ease-in-out; }
+}
+@keyframes mark-swing {
+  0%   { transform: rotate(var(--mark-rot, 0deg)) scale(1); }
+  25%  { transform: rotate(calc(var(--mark-rot, 0deg) + 10deg)) scale(1.12); }
+  55%  { transform: rotate(calc(var(--mark-rot, 0deg) - 6deg)) scale(1.12); }
+  80%  { transform: rotate(calc(var(--mark-rot, 0deg) + 2deg)) scale(1.1); }
+  100% { transform: rotate(var(--mark-rot, 0deg)) scale(1.1); }
+}
+.page-mark--projects, .page-mark--blog { width: 46px; height: 46px; }
+.page-mark--about { width: 56px; height: 56px; }
 
 @media (max-width: 1200px) { .edge-brick { display: none; } }
-/* Only show the favicon mark when there's real gutter space beside the content */
-@media (max-width: 1280px) { .page-mark { display: none; } }
+/* The page-mark measures the real margin in base.html; this is only the
+   no-JavaScript fallback for screens too narrow to hold it. */
+@media (max-width: 1100px) { .page-mark { display: none; } }
 @media (max-width: 720px)  { .hero-castle { display: none; } }
 
 /* Mobile navbar: hamburger left, toggle right, BOTH anchored to the top row
@@ -87,18 +118,6 @@
     transform: none !important;
   }
 }
-/* Fleur-de-lys: footer bottom-left (mirrors the kolam on the right) */
-.footer-fleur {
-  position: absolute;
-  left: 14px;
-  bottom: 4px;
-  width: 62px;
-  height: 62px;
-  background-color: var(--accent-warm);   /* same terracotta as the kolam, theme-aware */
-  -webkit-mask: url("../images/fleur_mask.png") no-repeat center / contain;
-  mask: url("../images/fleur_mask.png") no-repeat center / contain;
-  opacity: 0.5;                            /* match the kolam */
-  pointer-events: none;
-}
-
-@media (max-width: 640px)  { .footer-kolam, .footer-fleur { display: none; } }
+/* The marks need the corners to themselves: below 900px they would reach the
+   centred footer text, so they step aside (phones never showed them). */
+@media (max-width: 900px)  { .footer-mark { display: none; } }

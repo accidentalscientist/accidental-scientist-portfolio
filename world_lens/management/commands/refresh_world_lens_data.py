@@ -1,15 +1,21 @@
+import copy
 import csv
 import json
 import math
+import os
+import shutil
 import statistics
 import time
 from collections import defaultdict
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from django.core.management.base import BaseCommand, CommandError
+
+from world_lens.blocs import BLOCS, MIN_COVERAGE, bloc_trade_links, build_bloc_values
 
 
 WORLD_BANK_API = 'https://api.worldbank.org/v2'
@@ -26,12 +32,30 @@ SIPRI_NAME_ALIASES = {
     'democratic republic of the congo': 'COD', 'republic of the congo': 'COG',
     'united arab emirates': 'ARE', 'ivory coast': 'CIV',
 }
+# The scoring window rolls forward on its own: each run finds the latest year
+# the World Bank has broadly published (END_YEAR) and the latest year Harvard's
+# Atlas has trade for (ATLAS_YEAR), then scores the ten years ending at
+# END_YEAR. The values below are only the starting point before detection;
+# --end-year and --atlas-year override detection.
+WINDOW_YEARS = 10
+# A "latest" value may be at most this many years older than END_YEAR. Five, not
+# four: some structural series report slowly (India's researcher count stops at
+# 2020), and with too few regional peers to estimate from, a stricter limit
+# drops India from version 2.0 altogether.
+LATEST_YEAR_LAG = 5
 START_YEAR = 2015
 END_YEAR = 2024
 BASELINE_START_YEAR = 2000
 ATLAS_YEAR = 2024
 MIN_OBSERVATIONS = 5
 MIN_LATEST_YEAR = 2020
+# A year counts as published once real GDP growth exists for this share of the
+# economies that reported in the best-covered recent year.
+END_YEAR_COVERAGE = 0.85
+ATLAS_PROBE_COUNTRY = 840  # the United States, always among the first reported
+
+# --guard: the checks a refresh must pass before it replaces published data.
+GUARD_MAX_COHORT_CHANGE = 0.15  # share of cohort economies allowed to leave in one run
 COHORT_SIZE_V1 = 48
 COHORT_SIZE_V2 = 60
 MIN_APPROXIMATION_PEERS = 3
@@ -380,7 +404,7 @@ MODELS_V1 = {
         'label': 'Global Power Potential Rankings', 'short_label': 'Power Potential',
         'question': 'Which present conditions could expand or erode economic power?',
         'components': ['momentum', 'reinvestment', 'demographic_runway', 'conversion_capacity', 'productive_depth', 'macro_resilience', 'resource_optionality'],
-        'method': 'Observed 2015–2024 conditions and latest structural measures are standardised within the same cohort; no projection enters the score.',
+        'method': 'Observed {start}–{end} conditions and latest structural measures are standardised within the same cohort; no projection enters the score.',
     },
 }
 
@@ -450,7 +474,7 @@ MODELS_V2 = {
             'momentum', 'reinvestment', 'demographic_runway', 'conversion_capacity', 'productive_depth',
             'macro_resilience', 'resource_optionality', 'institutional_depth', 'innovation_investment', 'energy_transition',
         ],
-        'method': 'Observed 2015–2024 conditions and latest structural measures are standardised within the same cohort; no projection enters the score.',
+        'method': 'Observed {start}–{end} conditions and latest structural measures are standardised within the same cohort; no projection enters the score.',
     },
 }
 
@@ -458,10 +482,28 @@ MODELS_V2 = {
 class Command(BaseCommand):
     help = 'Build World Ledger Giga Dataset version 1.0 and version 2.0.'
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--output-dir', default=None,
+            help='Where to write the two datasets (default: world_lens/data, the reviewed copy kept in git). '
+                 'The monthly server job writes to world_lens/data/live instead.',
+        )
+        parser.add_argument('--end-year', type=int, default=None, help='Last scored year (default: detected).')
+        parser.add_argument('--atlas-year', type=int, default=None, help='Atlas trade year (default: detected).')
+        parser.add_argument(
+            '--guard', action='store_true',
+            help='Refuse to write unless the new datasets pass the publication checks against what is '
+                 'currently published. Used by the unattended monthly job.',
+        )
+
     def handle(self, *args, **options):
         try:
             countries = self._country_metadata()
             self._valid_iso3s = set(countries)
+            self._set_window(
+                options.get('end_year') or self._detect_end_year(countries),
+                options.get('atlas_year') or self._detect_atlas_year(),
+            )
             observations, updated_dates = self._world_bank_observations(countries)
             atlas = self._atlas_data()
         except (OSError, ValueError, KeyError, TypeError, HTTPError) as exc:
@@ -476,6 +518,13 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING(note))
 
         military, arms_vintage = self._military_data(countries, observations)
+        bloc_values = {
+            code: build_bloc_values(
+                bloc['members'], prepared, observations, atlas, self._valid_iso3s, INDICATORS, self._valid,
+                (START_YEAR, END_YEAR, MIN_OBSERVATIONS),
+            )
+            for code, bloc in BLOCS.items()
+        }
         data_updated = max(date for date in updated_dates if date)
         base_sources = [
             {'name': 'World Development Indicators', 'url': 'https://databank.worldbank.org/source/world-development-indicators', 'data_as_of': data_updated},
@@ -489,17 +538,32 @@ class Command(BaseCommand):
 
         v1_payload = self._build_dataset(
             'Giga Dataset version 1.0', COHORT_SIZE_V1, MODELS_V1, PILLARS_V1, countries, prepared, atlas,
-            data_updated, base_sources, military=None,
+            data_updated, base_sources, military=None, bloc_values=bloc_values,
         )
         v2_payload = self._build_dataset(
             'Giga Dataset version 2.0', COHORT_SIZE_V2, MODELS_V2, PILLARS_V2, countries, prepared, atlas,
-            data_updated, base_sources + [sipri_source], military=military,
+            data_updated, base_sources + [sipri_source], military=military, bloc_values=bloc_values,
         )
 
-        base_dir = Path(__file__).resolve().parents[2] / 'data'
+        if options.get('guard'):
+            from world_lens.views import published_payload
+
+            problems = []
+            for name, payload in (('world_lens.json', v1_payload), ('world_lens_v2.json', v2_payload)):
+                problems += self._guard_problems(payload, published_payload(name))
+            if problems:
+                raise CommandError(
+                    'Refresh not published; the site keeps serving the current data.\n  - '
+                    + '\n  - '.join(problems)
+                )
+
+        if options.get('output_dir'):
+            base_dir = Path(options['output_dir'])
+        else:
+            base_dir = Path(__file__).resolve().parents[2] / 'data'
         base_dir.mkdir(parents=True, exist_ok=True)
-        (base_dir / 'world_lens.json').write_text(json.dumps(v1_payload, indent=2, ensure_ascii=False), encoding='utf-8')
-        (base_dir / 'world_lens_v2.json').write_text(json.dumps(v2_payload, indent=2, ensure_ascii=False), encoding='utf-8')
+        for name, payload in (('world_lens.json', v1_payload), ('world_lens_v2.json', v2_payload)):
+            self._write_atomically(base_dir / name, payload)
 
         self.stdout.write(self.style.SUCCESS(
             f'Wrote v1 ({len(v1_payload["countries"])} economies) and v2 ({len(v2_payload["countries"])} economies).'
@@ -507,7 +571,7 @@ class Command(BaseCommand):
         self.stdout.write('v1 cohort: ' + ', '.join(c['iso3'] for c in v1_payload['countries']))
         self.stdout.write('v2 cohort: ' + ', '.join(c['iso3'] for c in v2_payload['countries']))
 
-    def _build_dataset(self, dataset_label, cohort_size, models, pillars, countries, prepared, atlas, data_updated, sources, military):
+    def _build_dataset(self, dataset_label, cohort_size, models, pillars, countries, prepared, atlas, data_updated, sources, military, bloc_values=None):
         all_inputs = sorted({key for pillar in pillars.values() for key in pillar['inputs']})
         complete = [
             iso3 for iso3 in countries
@@ -521,7 +585,19 @@ class Command(BaseCommand):
         if 'CHN' not in cohort or 'IND' not in cohort:
             raise CommandError(f'[{dataset_label}] The materiality rule unexpectedly excluded China or India.')
 
-        model_results = {key: self._score_model(model, pillars, prepared, cohort) for key, model in models.items()}
+        # Blocs need every scored measure, as a country does; one that lacks any
+        # is left out of this dataset (and the run says why).
+        blocs_scored = {}
+        for code, values in (bloc_values or {}).items():
+            missing = [key for key in all_inputs if key not in values]
+            if missing:
+                self.stdout.write(f'[{dataset_label}] Bloc {code} left out: below {MIN_COVERAGE:.0%} coverage on {", ".join(missing)}.')
+            else:
+                blocs_scored[code] = values
+        model_results = {
+            key: self._score_model(model, pillars, prepared, cohort, extras=blocs_scored)
+            for key, model in models.items()
+        }
         atlas_by_id = atlas['locations_by_id']
         output_countries = []
         for iso3 in sorted(cohort, key=lambda code: countries[code]['name']):
@@ -533,10 +609,24 @@ class Command(BaseCommand):
             if military is not None:
                 entry['military'] = military.get(iso3, {})
             output_countries.append(entry)
+        output_blocs = []
+        for code in blocs_scored:
+            members = BLOCS[code]['members']
+            output_blocs.append({
+                'iso3': code, 'name': BLOCS[code]['name'], 'region': f'Bloc · {len(members)} members',
+                'bloc': True, 'members': members,
+                'members_in_cohort': [iso3 for iso3 in members if iso3 in cohort],
+                'models': {key: model_results[key][code] for key in models},
+                'trade_links': bloc_trade_links(members, atlas, self._valid_iso3s),
+            })
 
+        models = copy.deepcopy(models)
+        for model in models.values():
+            model['method'] = model['method'].format(start=START_YEAR, end=END_YEAR)
         return {
             'meta': {
                 'product': 'World Ledger', 'dataset': dataset_label,
+                'generated_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
                 'data_updated': data_updated, 'atlas_year': ATLAS_YEAR, 'cohort_count': cohort_size,
                 'score_start': START_YEAR, 'score_end': END_YEAR,
                 'minimum_observations': MIN_OBSERVATIONS, 'minimum_latest_year': MIN_LATEST_YEAR,
@@ -549,7 +639,88 @@ class Command(BaseCommand):
                 'sources': sources,
             },
             'countries': output_countries,
+            'blocs': output_blocs,
         }
+
+    @staticmethod
+    def _set_window(end_year, atlas_year):
+        global START_YEAR, END_YEAR, MIN_LATEST_YEAR, ATLAS_YEAR
+        END_YEAR = end_year
+        START_YEAR = end_year - WINDOW_YEARS + 1
+        MIN_LATEST_YEAR = end_year - LATEST_YEAR_LAG
+        ATLAS_YEAR = atlas_year
+
+    def _detect_end_year(self, countries):
+        this_year = date.today().year
+        payload = self._request_world_bank(
+            'country/all/indicator/NY.GDP.MKTP.KD.ZG', date=f'{this_year - 4}:{this_year}',
+        )
+        counts = defaultdict(int)
+        for row in payload[1] or []:
+            if row.get('countryiso3code') in countries and row.get('value') is not None:
+                counts[int(row['date'])] += 1
+        if not counts:
+            raise ValueError('World Bank returned no recent GDP growth to date the scoring window')
+        best = max(counts.values())
+        end_year = max(year for year, count in counts.items() if count >= END_YEAR_COVERAGE * best)
+        self.stdout.write(
+            f'Scoring window ends {end_year} (GDP growth reported for {counts[end_year]} of {best} economies).'
+        )
+        return end_year
+
+    def _detect_atlas_year(self):
+        # One year at a time, newest first, so an error on one year can't hide
+        # the others. Atlas errors ("No objects to concatenate") on a query
+        # that asks for the year alone, hence exportValue alongside it.
+        this_year = date.today().year
+        for year in range(this_year - 1, this_year - 6, -1):
+            query = (
+                f'{{ countryYear(productClass: HS92, countryId: {ATLAS_PROBE_COUNTRY}, '
+                f'yearMin: {year}, yearMax: {year}) {{ year exportValue }} }}'
+            )
+            payload = self._request_json(ATLAS_API, {'query': query})
+            if not payload.get('errors') and (payload.get('data') or {}).get('countryYear'):
+                self.stdout.write(f'Atlas trade year {year}.')
+                return year
+        raise ValueError('Atlas returned no trade for the last five years')
+
+    @staticmethod
+    def _guard_problems(new, current):
+        """Reasons the new dataset should not replace the published one ([] if it may)."""
+        if current is None:
+            return []
+        label = new['meta']['dataset']
+        old_meta, new_meta = current['meta'], new['meta']
+        problems = []
+        if (new_meta['score_end'], new_meta['atlas_year']) < (old_meta['score_end'], old_meta['atlas_year']):
+            problems.append(
+                f'{label}: data would go backwards (scores to {new_meta["score_end"]}, trade '
+                f'{new_meta["atlas_year"]}; published has {old_meta["score_end"]}, {old_meta["atlas_year"]}).'
+            )
+        old_cohort = {c['iso3'] for c in current['countries']}
+        new_cohort = {c['iso3'] for c in new['countries']}
+        if len(new_cohort) != new_meta['cohort_count']:
+            problems.append(f'{label}: {len(new_cohort)} economies, expected {new_meta["cohort_count"]}.')
+        if 'CHN' not in new_cohort or 'IND' not in new_cohort:
+            problems.append(f'{label}: China or India dropped out of the cohort.')
+        allowed = math.floor(GUARD_MAX_COHORT_CHANGE * len(old_cohort))
+        left, joined = sorted(old_cohort - new_cohort), sorted(new_cohort - old_cohort)
+        if len(left) > allowed:
+            problems.append(
+                f'{label}: {len(left)} economies would leave the cohort (at most {allowed} allowed); '
+                f'out {", ".join(left)}; in {", ".join(joined)}.'
+            )
+        return problems
+
+    @staticmethod
+    def _write_atomically(path, payload):
+        """Write beside the target and swap it in, so the site never reads half
+        a file. The version it replaces is kept as <name>.previous.json."""
+        temp = path.with_name(path.stem + '.tmp')
+        temp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding='utf-8')
+        if path.exists():
+            shutil.copy2(path, path.with_name(path.stem + '.previous.json'))
+        os.replace(temp, path)
 
     def _prepare_world_bank(self, countries, observations):
         prepared = defaultdict(dict)
@@ -878,7 +1049,10 @@ class Command(BaseCommand):
                 vintage = row.get('data_as_of') or vintage
         return data, vintage
 
-    def _score_model(self, model, pillars, prepared, cohort):
+    def _score_model(self, model, pillars, prepared, cohort, extras=None):
+        """Scores the cohort, standardising each measure within it. `extras`
+        (code -> prepared values, for blocs) are scored against the same
+        cohort averages and spreads but neither shift them nor take a rank."""
         input_keys = sorted({key for pillar in model['components'] for key in pillars[pillar]['inputs']})
         stats = {}
         for key in input_keys:
@@ -891,12 +1065,14 @@ class Command(BaseCommand):
             ]
             stats[key] = (statistics.fmean(values), statistics.pstdev(values))
         results = {}
-        for iso3 in cohort:
+        extras = extras or {}
+        for iso3 in list(cohort) + list(extras):
+            source = extras[iso3] if iso3 in extras else prepared[iso3]
             components = {}
             for pillar_key in model['components']:
                 scored_inputs = {}
                 for key in pillars[pillar_key]['inputs']:
-                    value = prepared[iso3][key]
+                    value = source[key]
                     transformed = self._transform(value['raw'], INDICATORS[key])
                     centre, spread = stats[key]
                     z_value = 0 if math.isclose(spread, 0) else (transformed - centre) / spread
@@ -906,7 +1082,7 @@ class Command(BaseCommand):
                 components[pillar_key] = {'z': round(pillar_z, 4), 'inputs': scored_inputs}
             score = statistics.fmean(item['z'] for item in components.values())
             results[iso3] = {'score': round(score, 4), 'components': components}
-        ordered = sorted(results, key=lambda code: results[code]['score'], reverse=True)
+        ordered = sorted((code for code in results if code not in extras), key=lambda code: results[code]['score'], reverse=True)
         for rank, iso3 in enumerate(ordered, 1):
             results[iso3]['default_rank'] = rank
         return results
@@ -956,7 +1132,7 @@ class Command(BaseCommand):
     @staticmethod
     def _public_value(value):
         public = {'raw': round(value['raw'], 3), 'observations': value['observations']}
-        for key in ('year', 'start_year', 'end_year'):
+        for key in ('year', 'start_year', 'end_year', 'coverage', 'members_reporting'):
             if key in value:
                 public[key] = value[key]
         if value.get('approximated'):

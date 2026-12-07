@@ -7,111 +7,7 @@
 {% block og_description %}StillPoint, a quiet meditation timer. Sit in silence or be guided.{% endblock %}
 
 {% block content %}
-<div class="stillpoint">
-
-  <header class="stillpoint__hero">
-    <p class="journal-eyebrow">StillPoint</p>
-    <h1>Quieten Your Mind.</h1>
-    <details class="stillpoint__guide">
-      <summary>How to meditate</summary>
-      <div class="stillpoint__guide-body">
-        <p>Sit somewhere and take a very deep breathe. Close your eyes and feel every part of your body as it makes contact with the world.</p>
-        <p>Focus on breathing, do not control it, just notice it. In. Out. When your mind wanders, and it will, repeatedly, that's not a failure. Just notice where it went and come back to the breath. That noticing and returning is the practice, not a distraction from it.</p>
-        <p>There's no state to achieve. A session where your mind wandered forty times isn't worse than one where it wandered twice. Begin when ready, and let the bell tell you when to stop.</p>
-        {% if request.user.is_authenticated %}
-          {# A real POST form, not a plain link — LogoutView only accepts POST. #}
-          <form method="post" action="{% url 'life_compass:logout' %}" class="stillpoint__guide-login">
-            {% csrf_token %}
-            <button type="submit" class="stillpoint__guide-login-btn">Log out</button>
-          </form>
-        {% else %}
-          <p class="stillpoint__guide-login"><a href="{% url 'life_compass:login' %}?next={{ request.path }}">Log in</a> to keep a record of your sessions across devices.</p>
-        {% endif %}
-      </div>
-    </details>
-  </header>
-
-  {# ── Mode toggle ── #}
-  <div class="stillpoint__modes" role="tablist" aria-label="Meditation mode">
-    <button class="stillpoint__mode stillpoint__mode--active" data-mode="master" role="tab" aria-selected="true">Master</button>
-    <button class="stillpoint__mode" data-mode="student" role="tab" aria-selected="false">Guide me</button>
-  </div>
-
-  {# ── Timer ring: the ring is the Begin/End-early control; the pill inside it is the same control's visible label, not a second one. The calibration marks are a sibling, not a nested button, since a <button> can't validly contain other interactive controls. ── #}
-  <div class="stillpoint__stage">
-    <div class="stillpoint__instrument" id="sp-instrument">
-      <button type="button" class="stillpoint__ring" id="sp-ring" aria-label="Begin meditation">
-        <svg viewBox="0 0 240 240" aria-hidden="true">
-          <circle class="sp-ring__track" cx="120" cy="120" r="110"></circle>
-          <circle class="sp-ring__progress" id="sp-progress" cx="120" cy="120" r="110"></circle>
-        </svg>
-        <div class="stillpoint__readout">
-          <span class="stillpoint__time" id="sp-time">15:00</span>
-          <span class="stillpoint__phase" id="sp-phase" role="status" aria-live="polite" hidden></span>
-          <span class="stillpoint__quote" id="sp-quote" hidden></span>
-          <span class="stillpoint__pill" id="sp-begin">Begin</span>
-        </div>
-      </button>
-
-      {# ── Master: duration, as calibration marks across the full lower semicircle — 2 due west, 60 due east, 9/15/30 spaced evenly between — rather than the old tight wedge. Each line starts exactly on the ring's own track (r=110, same viewBox/centre as the ring's SVG above) so it reads as coming out of the circle itself, not a floating decoration. Coordinates are precomputed at 45° steps (180/135/90/45/0), not live trig, so placement is identical across every browser. ── #}
-      <svg class="stillpoint__calibration-lines" id="sp-calibration-lines" viewBox="0 0 240 240" aria-hidden="true">
-        <line class="sp-calibration-line" data-min="2" x1="10" y1="120" x2="-2" y2="120"></line>
-        <line class="sp-calibration-line" data-min="9" x1="42.2" y1="197.8" x2="33.7" y2="206.3"></line>
-        <line class="sp-calibration-line sp-calibration-line--active" data-min="15" x1="120" y1="230" x2="120" y2="242"></line>
-        <line class="sp-calibration-line" data-min="30" x1="197.8" y1="197.8" x2="206.3" y2="206.3"></line>
-        <line class="sp-calibration-line" data-min="60" x1="230" y1="120" x2="242" y2="120"></line>
-      </svg>
-      <div class="stillpoint__calibration" id="sp-calibration" role="group" aria-label="Session length in minutes">
-        <button type="button" class="sp-calmark sp-calmark--edge" data-min="2" style="--sp-cx: -5.83%; --sp-cy: 50%;">
-          <span class="sp-calmark__num">2</span>
-        </button>
-        <button type="button" class="sp-calmark" data-min="9" style="--sp-cx: 10.52%; --sp-cy: 89.48%;">
-          <span class="sp-calmark__num">9</span>
-        </button>
-        <button type="button" class="sp-calmark sp-calmark--active" data-min="15" style="--sp-cx: 50%; --sp-cy: 105.83%;">
-          <span class="sp-calmark__num">15</span>
-        </button>
-        <button type="button" class="sp-calmark" data-min="30" style="--sp-cx: 89.48%; --sp-cy: 89.48%;">
-          <span class="sp-calmark__num">30</span>
-        </button>
-        <button type="button" class="sp-calmark sp-calmark--edge" data-min="60" style="--sp-cx: 105.83%; --sp-cy: 50%;">
-          <span class="sp-calmark__num">60</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  {# ── Student: guided session picker ── #}
-  <div class="stillpoint__guided" id="sp-guided" hidden>
-    {% if guided_sessions %}
-      <label for="sp-audio-select" class="stillpoint__guided-label">Guided session</label>
-      <select id="sp-audio-select" class="stillpoint__select">
-        {% for session in guided_sessions %}
-          <option value="{{ session.audio.url }}" data-id="{{ session.id }}">{{ session.title }}</option>
-        {% endfor %}
-      </select>
-      <audio id="sp-audio" preload="metadata"></audio>
-    {% else %}
-      <p class="stillpoint__empty">No guided sessions yet. Add an audio file in the admin to enable guided mode.</p>
-    {% endif %}
-  </div>
-
-  {# ── Local session history, no account needed ── #}
-  <div class="stillpoint__stats" id="sp-stats">
-    <div class="sp-stat"><strong id="sp-stat-sessions">0</strong><span>sessions</span></div>
-    <div class="sp-stat sp-stat--recent">
-      <div class="sp-recent-days" id="sp-recent-days" aria-label="Sessions in the last three days">
-        <span class="sp-day"></span>
-        <span class="sp-day"></span>
-        <span class="sp-day"></span>
-        <span class="sp-recent-days__spacer" aria-hidden="true"></span>
-      </div>
-      <span>last 3 days</span>
-    </div>
-  </div>
-  <p class="stillpoint__notice" id="sp-notice" role="status" aria-live="polite" hidden></p>
-
-</div>
+{% include "stillpoint/_timer.html" %}
 
 <script>
   window.STILLPOINT_HAS_AUDIO = {% if guided_sessions %}true{% else %}false{% endif %};
@@ -120,12 +16,10 @@
   window.STILLPOINT_SESSIONS_URL = "{% url 'stillpoint:sessions' %}";
   window.STILLPOINT_HOME_URL = "{% url 'home' %}";
   window.STILLPOINT_LOGIN_URL = "{% url 'life_compass:login' %}";
-  window.STILLPOINT_BELL_URL = "{% static 'stillpoint/audio/tibetan-bowl_1.mp3' %}";
-  window.STILLPOINT_INTERVAL_BELL_URLS = [
-    "{% static 'stillpoint/audio/tibetan-bowl_2.mp3' %}",
-    "{% static 'stillpoint/audio/tibetan-bowl_3.mp3' %}",
-    "{% static 'stillpoint/audio/tibetan-bowl_4.mp3' %}"
-  ];
+  window.STILLPOINT_RINGS_DEMO = {% if rings_demo %}true{% else %}false{% endif %};
+  {# Each sit opens and closes on one of these; the marks draw from the rest (stillpoint/bells.py) #}
+  window.STILLPOINT_OPENING_BELL_URLS = [{% for name in opening_bells %}"{% static 'stillpoint/audio/' %}{{ name }}"{% if not forloop.last %}, {% endif %}{% endfor %}];
+  window.STILLPOINT_INTERVAL_BELL_URLS = [{% for name in mark_bells %}"{% static 'stillpoint/audio/' %}{{ name }}"{% if not forloop.last %}, {% endif %}{% endfor %}];
 </script>
-<script src="{% static 'stillpoint/js/timer.js' %}?v=18"></script>
+<script src="{% static 'stillpoint/js/timer.js' %}?v=25"></script>
 {% endblock %}

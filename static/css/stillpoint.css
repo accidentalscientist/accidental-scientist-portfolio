@@ -121,11 +121,115 @@
   margin: var(--sp-space-sm) 0 0;
 }
 
+/* ── The rings: a hidden record of sitting over time ──
+   A small labelled mark under the guide. It opens the rings as a card that
+   floats over the guide's text, so the page never grows or shifts. */
+.sp-rings-wrap {
+  position: relative; /* the card is anchored to the mark */
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sp-space-sm);
+}
+/* Quiet on purpose: found, not advertised, but visible enough to find. */
+.sp-rings-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--accent-color);
+  opacity: 0.72;
+  cursor: pointer;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: opacity 0.3s ease;
+}
+.sp-rings-trigger svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  transition: transform 0.6s ease;
+}
+.sp-rings-trigger:hover,
+.sp-rings-trigger:focus-visible,
+.sp-rings-trigger[aria-expanded="true"] { opacity: 1; }
+.sp-rings-trigger:hover svg,
+.sp-rings-trigger[aria-expanded="true"] svg { transform: rotate(30deg); }
+/* the card: centred over the guide text, resting just above the mark */
+.sp-rings {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(100% + 0.5rem);
+  width: min(300px, 100%);
+  margin: 0;
+  padding: var(--sp-space-md) var(--sp-space-md) var(--sp-space-sm);
+  transform: translateX(-50%);
+  text-align: center;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(26, 46, 26, 0.16), 0 2px 6px rgba(26, 46, 26, 0.08);
+}
+.sp-rings[hidden] { display: none; }
+.sp-rings__close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.sp-rings__close:hover,
+.sp-rings__close:focus-visible { color: var(--accent-color); background: var(--bg-tertiary); }
+@media (prefers-reduced-motion: no-preference) {
+  .sp-rings:not([hidden]) { animation: sp-card-in 0.28s ease-out; }
+}
+@keyframes sp-card-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
+.sp-rings__chart { display: block; width: 200px; height: 200px; margin: 0 auto; overflow: visible; }
+.sp-rings__guide { fill: none; stroke: var(--border-color); stroke-width: 0.5; opacity: 0.8; }
+.sp-rings__seed { fill: var(--accent-color); opacity: 0.6; }
+.sp-rings__day {
+  fill: none;
+  stroke: var(--accent-color);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.sp-rings__today { fill: var(--bg-primary, transparent); stroke: var(--accent-warm, var(--accent-color)); stroke-width: 1.1; }
+.sp-rings__caption {
+  margin-top: var(--sp-space-xs);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.sp-rings__caption small { display: block; opacity: 0.7; font-size: 0.72rem; letter-spacing: 0.02em; }
+@media (prefers-reduced-motion: no-preference) {
+  /* each day's arc draws itself, ring by ring from the centre outward */
+  .sp-rings__day { stroke-dashoffset: 1; animation: sp-ring-grow 0.9s ease-out forwards; }
+  .sp-rings__chart { animation: sp-ring-turn 1.6s ease-out; }
+}
+@keyframes sp-ring-grow { to { stroke-dashoffset: 0; } }
+@keyframes sp-ring-turn { from { transform: rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
 .stillpoint__guide-login {
   padding-top: var(--sp-space-sm);
   margin-top: var(--sp-space-sm) !important;
   border-top: 1px solid var(--border-color);
-  opacity: 0.75;
+  opacity: 1;
 }
 
 .stillpoint__guide-login a {
@@ -169,7 +273,7 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-secondary);
-  opacity: 0.6;
+  opacity: 1;
   cursor: pointer;
   position: relative;
   transition: opacity 0.2s ease, color 0.2s ease;
@@ -303,7 +407,7 @@
   letter-spacing: 0.34em;
   text-transform: uppercase;
   color: var(--text-secondary);
-  opacity: 0.68;
+  opacity: 1;
   transition: opacity 0.3s ease, letter-spacing 0.3s ease, color 0.3s ease;
 }
 
@@ -523,7 +627,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   letter-spacing: 0.02em;
-  opacity: 0.6;
+  opacity: 1;
   transition: color 0.2s ease, font-size 0.2s ease, opacity 0.2s ease;
 }
 
@@ -545,7 +649,7 @@
    size marks that, independent of which mark is currently selected. */
 .sp-calmark--edge .sp-calmark__num {
   font-size: 0.98rem;
-  opacity: 0.68;
+  opacity: 1;
 }
 
 .sp-calmark--edge.sp-calmark--active .sp-calmark__num {
@@ -637,6 +741,14 @@ body.is-complete .stillpoint__phase {
 
 body.is-complete .stillpoint__quote {
   animation: spCompleteReveal 1.1s ease 0.15s both;
+}
+
+/* On a phone the ring is ~340px across and the heading sits high in it, where
+   the circle is narrowest: at 1.9rem its corners crossed the ring's stroke.
+   A smaller heading and a narrower quote keep both inside the circle. */
+@media (max-width: 480px) {
+  body.is-complete .stillpoint__phase { font-size: 1.55rem; max-width: 240px; }
+  body.is-complete .stillpoint__quote { max-width: 250px; margin-left: auto; margin-right: auto; font-size: 0.92rem; }
 }
 
 /* "Return home" is the only remaining action on this screen, not one

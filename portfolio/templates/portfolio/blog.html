@@ -55,7 +55,7 @@
     {% for post in page_obj %}
       <article class="article-list__item">
         {% if post.image %}
-        <a href="{% url 'blog_detail' slug=post.slug %}" class="article-list__thumb-link">
+        <a href="{% url 'blog_detail' slug=post.slug %}" class="article-list__thumb-link" tabindex="-1" aria-hidden="true">{# the title link beside it is the accessible one #}
           <img src="{{ post.image.url }}" alt="" class="article-list__thumb" loading="lazy">
         </a>
         {% endif %}

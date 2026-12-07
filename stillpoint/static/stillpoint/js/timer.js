@@ -40,38 +40,29 @@ document.addEventListener('DOMContentLoaded', function () {
   let wakeLock = null;
   let bellTimers = [];
 
-  // ── Bell: a real struck-bowl recording, decoded once up front so it's
-  // ready by the time anyone actually presses Begin. If it hasn't finished
-  // loading yet (slow connection, first paint), synthesizedChime() below
-  // is the fallback — same four-partial swell used before the recording
-  // existed — so a session is never silently missing its bell.
-  let audioCtx = null;
-  let bowlBuffer = null;
-  let bowlLoadPromise = null;
-  function loadBowl() {
-    if (bowlLoadPromise || !window.STILLPOINT_BELL_URL) return bowlLoadPromise;
-    bowlLoadPromise = fetch(window.STILLPOINT_BELL_URL)
-      .then(r => r.arrayBuffer())
-      .then(data => {
-        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-        return audioCtx.decodeAudioData(data);
-      })
-      .then(buf => { bowlBuffer = buf; })
-      .catch(() => { /* stays null: chime() falls back to the synthesized bell */ });
-    return bowlLoadPromise;
-  }
-  loadBowl();
+  // Inside the StillPoint Android app, the bells are played by a native
+  // service instead (app-only native-bells.js defines this), so they ring
+  // with the screen off. On the website this is always null.
+  const nativeBells = window.StillPointNativeBells || null;
+  // The app also signs in its own way: by a token kept on the phone
+  // (app-only account.js), since its page is not on the website and can't
+  // use the site's sign-in cookie. On the website this is always null.
+  const account = window.StillPointAccount || null;
 
-  // A second, distinct set of struck-bowl recordings for the two-minute
-  // interval marks during Master mode — one is picked at random for each
-  // mark, so a long sit hears a varying mix rather than the same bell on
-  // repeat (repeats are allowed; nothing tracks "last played").
-  let intervalBowlBuffers = [];
-  let intervalBowlLoadPromise = null;
-  function loadIntervalBowls() {
-    const urls = window.STILLPOINT_INTERVAL_BELL_URLS;
-    if (intervalBowlLoadPromise || !urls || !urls.length) return intervalBowlLoadPromise;
-    intervalBowlLoadPromise = Promise.all(urls.map(url =>
+  // ── Bells. Two kinds, loaded once up front so they're ready by the time
+  // anyone presses Begin:
+  //   opening bells: each sit picks one at random and keeps it, so the bell
+  //     that begins a sit is the bell that ends it. Played at full level.
+  //   mark bells: a wider pool, one picked at random at each two-minute mark,
+  //     all mastered to the same loudness and played well below the opening
+  //     bell, so the start and end stay unmistakable.
+  // If a recording hasn't finished loading, a synthesized tone stands in,
+  // so a sit is never silently missing its bell.
+  const OPENING_LEVEL = 1.0;
+  const MARK_LEVEL = 0.5;
+  let audioCtx = null;
+  function decodeAll(urls) {
+    return Promise.all((urls || []).map(url =>
       fetch(url)
         .then(r => r.arrayBuffer())
         .then(data => {
@@ -79,18 +70,36 @@ document.addEventListener('DOMContentLoaded', function () {
           return audioCtx.decodeAudioData(data);
         })
         .catch(() => null)
-    )).then(buffers => {
-      intervalBowlBuffers = buffers.filter(Boolean);
-    });
+    ));
+  }
+  // index-aligned with STILLPOINT_OPENING_BELL_URLS, null where one failed,
+  // so a sit's chosen index means the same bell after a reload
+  let openingBuffers = [];
+  let openingLoadPromise = null;
+  function loadOpeningBowls() {
+    if (!openingLoadPromise) openingLoadPromise = decodeAll(window.STILLPOINT_OPENING_BELL_URLS).then(b => { openingBuffers = b; });
+    return openingLoadPromise;
+  }
+  loadOpeningBowls();
+
+  let intervalBowlBuffers = [];
+  let intervalBowlLoadPromise = null;
+  function loadIntervalBowls() {
+    if (!intervalBowlLoadPromise) intervalBowlLoadPromise = decodeAll(window.STILLPOINT_INTERVAL_BELL_URLS).then(b => { intervalBowlBuffers = b.filter(Boolean); });
     return intervalBowlLoadPromise;
   }
   loadIntervalBowls();
 
-  // Shared playback for any decoded bowl buffer — tiny fades at each end
+  // This sit's opening bell, as an index into the opening list.
+  let sitBell = 0;
+  function pickSitBell() {
+    const n = (window.STILLPOINT_OPENING_BELL_URLS || []).length;
+    sitBell = n ? Math.floor(Math.random() * n) : 0;
+  }
+
+  // Shared playback for any decoded bowl buffer: tiny fades at each end
   // guard against a click at the sample boundary (the recording's own
-  // strike-and-decay already does the "soft start, slow fade" shape, so
-  // nothing more is layered on top of it). `peak` lets interval bells sit
-  // quieter than the start/end chime without needing a second code path.
+  // strike-and-decay already does the "soft start, slow fade" shape).
   function playBowlBuffer(buffer, peak) {
     const now = audioCtx.currentTime;
     const source = audioCtx.createBufferSource();
@@ -100,12 +109,11 @@ document.addEventListener('DOMContentLoaded', function () {
     gain.connect(audioCtx.destination);
     const fadeOutStart = Math.max(0, buffer.duration - 0.3);
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.06);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.01);
     gain.gain.setValueAtTime(peak, now + fadeOutStart);
     gain.gain.linearRampToValueAtTime(0, now + buffer.duration);
     source.start(now);
   }
-  function playBowl() { playBowlBuffer(bowlBuffer, 0.9); }
 
   // Fallback only — four inharmonic partials, each a pair of oscillators a
   // fraction of a Hz apart so the pair slowly beats against itself, soft
@@ -139,9 +147,11 @@ document.addEventListener('DOMContentLoaded', function () {
   function chime() {
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (bowlBuffer) { playBowl(); return; }
+      // this sit's bell; if that one failed to load, any opening bell that did
+      const buffer = openingBuffers[sitBell] || openingBuffers.find(Boolean);
+      if (buffer) { playBowlBuffer(buffer, OPENING_LEVEL); return; }
       synthesizedChime();
-      loadBowl(); // in case the first attempt hasn't kicked off yet
+      loadOpeningBowls(); // in case the first attempt hasn't kicked off yet
     } catch (e) { /* audio not available: stay silent */ }
   }
 
@@ -167,22 +177,40 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (e) { /* audio not available: stay silent */ }
   }
 
-  // Picks one of the interval bowl recordings at random (repeats allowed —
-  // that's what makes a long sit hear "two or three in a row" sometimes
-  // instead of a strict rotation) and plays it quieter than the start/end
-  // chime. Falls back to the synthesized soft bell if the recordings
+  // Picks one of the mark bells at random (repeats allowed, so a long sit
+  // sometimes hears the same one twice rather than a rotation a listener
+  // could learn) and plays it at the steady, lower mark level. Falls back to the synthesized soft bell if the recordings
   // haven't finished loading.
   function intervalBell() {
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (intervalBowlBuffers.length) {
         const buffer = intervalBowlBuffers[Math.floor(Math.random() * intervalBowlBuffers.length)];
-        playBowlBuffer(buffer, 0.5);
+        playBowlBuffer(buffer, MARK_LEVEL);
         return;
       }
       softBell();
       loadIntervalBowls(); // in case the first attempt hasn't kicked off yet
     } catch (e) { /* audio not available: stay silent */ }
+  }
+
+  // Every bell of a Master sit, chosen up front, for the native service:
+  // the opening bell now, a random mark bell at each two minutes, and the
+  // same opening bell again at the end.
+  function nativePlan() {
+    const opening = (window.STILLPOINT_OPENING_BELL_URLS || [])[sitBell];
+    const marks = window.STILLPOINT_INTERVAL_BELL_URLS || [];
+    const startAt = endAt - durationSec * 1000;
+    const bells = [];
+    if (opening && remaining >= durationSec - 1) bells.push({ at: Date.now(), url: opening, level: OPENING_LEVEL });
+    for (let mark = 120; mark < durationSec; mark += 120) {
+      const at = startAt + mark * 1000;
+      if (at > Date.now() && marks.length) {
+        bells.push({ at: at, url: marks[Math.floor(Math.random() * marks.length)], level: MARK_LEVEL });
+      }
+    }
+    if (opening) bells.push({ at: endAt, url: opening, level: OPENING_LEVEL });
+    return { endAt: endAt, bells: bells };
   }
 
   // Interval bells always run in Master mode, no toggle — scheduled from
@@ -191,6 +219,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // rather than replaying missed ones.
   function scheduleIntervalBells() {
     clearIntervalBells();
+    if (nativeBells) return; // the native service already has them
     const intervalSec = 2 * 60;
     const elapsedAtStart = durationSec - remaining;
     for (let mark = intervalSec; mark < durationSec; mark += intervalSec) {
@@ -261,6 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   async function acquireWakeLock() {
+    if (nativeBells) return; // in the app the screen may sleep: the bells ring anyway
     if (!('wakeLock' in navigator)) return;
     try {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -289,14 +319,29 @@ document.addEventListener('DOMContentLoaded', function () {
     return opt && opt.dataset.id ? opt.dataset.id : null;
   }
   let serverSessionDates = null;
+  let serverSessions = null; // the full rows, kept for the rings
+  // How each call to the sessions API proves who it is: the site's cookie
+  // (plus its CSRF token when saving), or in the app its token.
+  function signedRequest(init) {
+    if (account) {
+      init.credentials = 'omit';
+      init.headers = Object.assign({}, init.headers, account.headers());
+    } else {
+      init.credentials = 'same-origin';
+      if (init.method === 'POST') init.headers = Object.assign({}, init.headers, { 'X-CSRFToken': csrfToken() });
+    }
+    return init;
+  }
   function fetchServerSessions() {
     if (!window.STILLPOINT_AUTHENTICATED || !window.STILLPOINT_SESSIONS_URL) return;
-    fetch(window.STILLPOINT_SESSIONS_URL, { credentials: 'same-origin', cache: 'no-store' })
+    fetch(window.STILLPOINT_SESSIONS_URL, signedRequest({ cache: 'no-store' }))
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (!data || !Array.isArray(data.sessions)) return;
+        serverSessions = data.sessions;
         serverSessionDates = data.sessions.map(s => isoDateFor(new Date(s.completedAt)));
         renderStats();
+        if (ringsOpen()) drawRings();
       })
       .catch(() => {});
   }
@@ -342,7 +387,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const waiting = loadOutbox().length;
     if (!waiting) { setNotice(''); return; }
     const what = waiting === 1 ? 'One session is' : waiting + ' sessions are';
-    if (signedOut || !window.STILLPOINT_AUTHENTICATED) {
+    if (account && (signedOut || !window.STILLPOINT_AUTHENTICATED)) {
+      setNotice(what + ' kept on this phone but not saved to your account yet. <button type="button" class="stillpoint__notice-link" data-sp-sign-in>Sign in</button> and it will save itself.');
+    } else if (signedOut || !window.STILLPOINT_AUTHENTICATED) {
       const login = (window.STILLPOINT_LOGIN_URL || '/life-compass/login/') + '?next=' + encodeURIComponent(location.pathname);
       setNotice(what + ' kept on this device but not saved yet: you have been signed out here. <a href="' + login + '">Log in</a> and it will save itself.');
     } else {
@@ -360,13 +407,14 @@ document.addEventListener('DOMContentLoaded', function () {
     for (const entry of outbox.slice()) {
       let response;
       try {
-        response = await fetch(window.STILLPOINT_SESSIONS_URL, {
+        response = await fetch(window.STILLPOINT_SESSIONS_URL, signedRequest({
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
-          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          // lets a save finish as the page closes; the app's page isn't
+          // closed that way, and its cross-site call can't use it
+          keepalive: !account,
           body: JSON.stringify(entry)
-        });
+        }));
       } catch (e) { break; } // offline: keep everything for the next try
       if (response.ok || response.status === 400) {
         // saved, or malformed and never going to be: either way it leaves
@@ -380,6 +428,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
     flushing = false;
+    if (signedOut && account) account.signedOut();
     describeOutbox(signedOut);
     fetchServerSessions();
   }
@@ -399,7 +448,14 @@ document.addEventListener('DOMContentLoaded', function () {
       flushOutbox();
     } else {
       const sessions = loadSessions();
-      sessions.push({ date: isoDateFor(when) });
+      // the whole sit, not just its day, so the app can move it into an
+      // account if this phone signs in later
+      sessions.push({
+        date: isoDateFor(when),
+        completedAt: when.toISOString(),
+        durationSeconds: Math.round(durationSeconds),
+        mode: sessionMode
+      });
       writeJson('stillpoint.sessions', sessions);
     }
     renderStats();
@@ -415,7 +471,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const RECOVER_WITHIN_MS = 12 * 60 * 60 * 1000;
   function saveActive() {
     if (mode !== 'master') return; // guided audio stops with its page, so there is nothing to recover
-    writeJson(ACTIVE_KEY, { mode: 'master', endAt: endAt, durationSec: durationSec });
+    writeJson(ACTIVE_KEY, { mode: 'master', endAt: endAt, durationSec: durationSec, bell: sitBell });
   }
   function clearActive() { writeJson(ACTIVE_KEY, null); }
   window.addEventListener('pagehide', event => {
@@ -448,6 +504,151 @@ document.addEventListener('DOMContentLoaded', function () {
       el.classList.toggle('is-today', offset === 0);
     });
   }
+  // ── The rings: a hidden record of sitting over time ──
+  // Like a tree's growth rings, each week is one ring, the newest outermost,
+  // and each day sat lights its seventh of that ring. No streaks, no score:
+  // just the shape of the practice. Opened from a faint mark inside "How to
+  // meditate", drawn in place, never a page of its own.
+  const ringsTrigger = $('sp-rings-trigger');
+  const ringsFigure = $('sp-rings');
+  const ringsChart = $('sp-rings-chart');
+  const ringsCaption = $('sp-rings-caption');
+  const RING_WEEKS_MAX = 26;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function ringsOpen() { return Boolean(ringsFigure && !ringsFigure.hidden); }
+  // A fixed sample for judging the drawing: 20 sits over the last two months,
+  // growing more regular lately. Only on a local server, via ?rings=demo.
+  function sampleSits(add) {
+    let seed = 20;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const picked = new Set();
+    while (picked.size < 20) {
+      const back = Math.floor(Math.pow(rand(), 1.35) * 60); // nearer days more likely
+      picked.add(back);
+    }
+    picked.forEach(back => {
+      const d = new Date(); d.setDate(d.getDate() - back); d.setHours(7, 0, 0, 0);
+      add(d, (8 + Math.round(rand() * 22)) * 60);
+    });
+  }
+  function sittingDays() {
+    // day key -> seconds sat that day (null where the length is not known)
+    const days = new Map();
+    const add = (date, seconds) => {
+      const key = isoDateFor(date);
+      const known = days.has(key) ? days.get(key) : 0;
+      days.set(key, seconds == null || known == null ? null : known + seconds);
+    };
+    if (window.STILLPOINT_RINGS_DEMO) {
+      sampleSits(add);
+    } else if (window.STILLPOINT_AUTHENTICATED) {
+      (serverSessions || []).forEach(s => add(new Date(s.completedAt), s.durationSeconds));
+      loadOutbox().forEach(e => add(new Date(e.completedAt), e.durationSeconds));
+    } else {
+      loadSessions().forEach(s => add(new Date(s.date + 'T12:00:00'), typeof s.durationSeconds === 'number' ? s.durationSeconds : null));
+    }
+    return days;
+  }
+  function mondayOf(date) {
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d;
+  }
+  function svgEl(name, attrs) {
+    const el = document.createElementNS(SVG_NS, name);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    return el;
+  }
+  function pointAt(r, degrees) {
+    const a = (degrees - 90) * Math.PI / 180;
+    return [80 + r * Math.cos(a), 80 + r * Math.sin(a)];
+  }
+  function drawRings() {
+    if (!ringsChart) return;
+    ringsChart.textContent = '';
+    if (window.STILLPOINT_AUTHENTICATED && serverSessions === null && !window.STILLPOINT_RINGS_DEMO) {
+      ringsCaption.textContent = 'Gathering your sits…';
+      return;
+    }
+    const days = sittingDays();
+    const today = new Date();
+    const thisMonday = mondayOf(today);
+    const keys = [...days.keys()].sort();
+    const earliest = keys.length ? mondayOf(new Date(keys[0] + 'T12:00:00')) : thisMonday;
+    const limit = new Date(thisMonday); limit.setDate(limit.getDate() - 7 * (RING_WEEKS_MAX - 1));
+    const firstMonday = earliest < limit ? limit : earliest;
+    const weeks = Math.round((thisMonday - firstMonday) / (7 * 864e5)) + 1;
+    const outer = 72, inner = 10;
+    const step = weeks > 1 ? Math.min(9, (outer - inner) / (weeks - 1)) : 0;
+    const ringR = w => outer - (weeks - 1 - w) * step; // w = 0 is the oldest week
+    const slice = 360 / 7, gap = 4;
+    let sits = 0, seconds = 0, lengthKnown = true;
+
+    ringsChart.appendChild(svgEl('circle', { cx: 80, cy: 80, r: 2.2, class: 'sp-rings__seed' }));
+    for (let w = 0; w < weeks; w++) {
+      const r = ringR(w);
+      ringsChart.appendChild(svgEl('circle', { cx: 80, cy: 80, r: r, class: 'sp-rings__guide' }));
+      for (let d = 0; d < 7; d++) {
+        const date = new Date(firstMonday); date.setDate(date.getDate() + w * 7 + d);
+        if (date > today) break;
+        const key = isoDateFor(date);
+        if (!days.has(key)) continue;
+        sits += 1;
+        const sat = days.get(key);
+        if (sat == null) lengthKnown = false; else seconds += sat;
+        const [x0, y0] = pointAt(r, d * slice + gap / 2);
+        const [x1, y1] = pointAt(r, (d + 1) * slice - gap / 2);
+        const arc = svgEl('path', {
+          d: `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+          class: 'sp-rings__day', pathLength: 1,
+        });
+        arc.style.animationDelay = (w * 55 + d * 8) + 'ms';
+        // older weeks settle toward the centre, the recent ones glow
+        arc.style.opacity = (weeks > 1 ? 0.28 + 0.72 * (w / (weeks - 1)) : 1).toFixed(2);
+        // a thicker stroke where the ring has room; a longer sit is a little bolder
+        const base = weeks > 1 ? Math.max(1.2, Math.min(4.2, step * 0.5)) : 4.2;
+        const weight = sat == null ? 1 : Math.min(1.25, 0.8 + sat / 3600);
+        arc.style.strokeWidth = (base * weight).toFixed(2);
+        ringsChart.appendChild(arc);
+      }
+    }
+    // today, a small open mark on the outermost ring
+    const [tx, ty] = pointAt(outer, ((today.getDay() + 6) % 7 + 0.5) * slice);
+    ringsChart.appendChild(svgEl('circle', { cx: tx.toFixed(2), cy: ty.toFixed(2), r: 2.4, class: 'sp-rings__today' }));
+
+    const span = weeks === 1 ? 'this week' : `${weeks} weeks`;
+    let line = sits ? `${sits} ${sits === 1 ? 'day' : 'days'} sat across ${span}` : 'Your first sit will draw the first ring.';
+    if (window.STILLPOINT_RINGS_DEMO) line = 'Sample: ' + line;
+    if (sits && lengthKnown && seconds) {
+      const mins = Math.round(seconds / 60);
+      line += ` · ${mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min'} of stillness`;
+    }
+    ringsCaption.innerHTML = '';
+    ringsCaption.append(line);
+    const note = document.createElement('small');
+    note.textContent = 'Each ring is a week, the newest outermost.';
+    ringsCaption.append(note);
+  }
+  // The rings open as a card floating over the guide text: closed by its
+  // own button, by Escape (focus goes back to the mark), or a click outside.
+  function setRings(open, { returnFocus = false } = {}) {
+    ringsFigure.hidden = !open;
+    ringsTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) drawRings(); // redrawn each time, so it grows in again
+    else if (returnFocus) ringsTrigger.focus();
+  }
+  if (ringsTrigger && ringsFigure) {
+    ringsTrigger.addEventListener('click', () => setRings(!ringsOpen()));
+    const ringsClose = $('sp-rings-close');
+    if (ringsClose) ringsClose.addEventListener('click', () => setRings(false, { returnFocus: true }));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && ringsOpen()) setRings(false, { returnFocus: true });
+    });
+    document.addEventListener('click', e => {
+      if (ringsOpen() && !ringsFigure.contains(e.target) && !ringsTrigger.contains(e.target)) setRings(false);
+    });
+  }
+
   flushOutbox(); // saves anything left from before, then loads the count
   window.addEventListener('online', flushOutbox);
   document.addEventListener('visibilitychange', () => {
@@ -496,7 +697,17 @@ document.addEventListener('DOMContentLoaded', function () {
     '"Simplicity is the ultimate sophistication." — Leonardo da Vinci',
     '"Nothing can bring you peace but yourself." — Ralph Waldo Emerson',
     '"Less but better." — Dieter Rams',
-    '"It is quality rather than quantity that matters." — Seneca'
+    '"It is quality rather than quantity that matters." — Seneca',
+    '"We suffer more often in imagination than in reality." — Seneca',
+    '"Be here now." — Ram Dass',
+    '"Wherever you go, there you are." — Jon Kabat-Zinn',
+    '"Breathing in, I calm body and mind. Breathing out, I smile." — Thich Nhat Hanh',
+    '"Feelings come and go like clouds in a windy sky. Conscious breathing is my anchor." — Thich Nhat Hanh',
+    '"Within you there is a stillness and a sanctuary to which you can retreat at any time." — Hermann Hesse',
+    '"Almost everything will work again if you unplug it for a few minutes, including you." — Anne Lamott',
+    '"All of humanity\'s problems stem from man\'s inability to sit quietly in a room alone." — Blaise Pascal',
+    '"In the midst of movement and chaos, keep stillness inside of you." — Deepak Chopra',
+    '"Sit for twenty minutes a day, unless you are too busy. Then sit for an hour." — Zen saying'
   ];
   function setQuote(text) {
     if (!quoteEl) return;
@@ -542,7 +753,8 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   function startMaster() {
     endAt = Date.now() + remaining * 1000;
-    chime();
+    pickSitBell();
+    if (nativeBells) nativeBells.start(nativePlan()); else chime();
     enterFullscreenIfDesktop();
     runMaster();
     saveActive();
@@ -577,7 +789,7 @@ document.addEventListener('DOMContentLoaded', function () {
     ring.classList.remove('is-breathing', 'is-armed');
     document.body.classList.remove('sp-focus', 'is-armed');
     document.body.classList.add('is-complete');
-    chime();
+    if (!nativeBells) chime();
     setProgress(1);
     setPhase('Complete for today.');
     setQuote(randomQuote());
@@ -587,6 +799,7 @@ document.addEventListener('DOMContentLoaded', function () {
     recordSession(durationSec, 'master', new Date(Math.min(endAt, Date.now())));
   }
   function endMasterEarly() {
+    if (nativeBells) nativeBells.stop();
     cancelAnimationFrame(rafId);
     clearTimeout(completionTimer);
     clearIntervalBells();
@@ -599,6 +812,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function startStudent() {
     if (!audio || !audio.src) return;
     running = true;
+    pickSitBell(); // guided sits have no opening bell, but close on one
     audio.play();
     ring.classList.add('is-breathing');
     setPhase('Guided');
@@ -697,6 +911,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // ── Shared idle state ── used for mode switches and before a fresh start
   function goIdle() {
+    if (running && nativeBells) nativeBells.stop(); // a sit still in progress; a finished one keeps its closing bell
     clearActive();
     running = false;
     armed = false;
@@ -827,6 +1042,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (now < saved.endAt) {
       durationSec = saved.durationSec;
       endAt = saved.endAt;
+      sitBell = saved.bell || 0; // close on the bell this sit opened with
       remaining = (endAt - now) / 1000;
       const mark = calibrationEl && calibrationEl.querySelector('.sp-calmark[data-min="' + Math.round(durationSec / 60) + '"]');
       if (mark) mark.click(); // keeps the dial in step; harmless while not yet running

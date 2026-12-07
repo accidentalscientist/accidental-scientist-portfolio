@@ -27,7 +27,7 @@
 
   /* Ink */
   --text-primary:   #1a2e1a; /* forest ink */
-  --text-secondary: #5a6e52; /* sage mid-tone */
+  --text-secondary: #52664a; /* sage mid-tone, darkened from #5a6e52 to clear 4.5:1 on the footer and tinted panels */
 
   /* Accents */
   --accent-color:  #2d6a2d;  /* forest green: energy mission */

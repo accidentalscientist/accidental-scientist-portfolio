@@ -25,11 +25,10 @@ CONTACT_WINDOW_SECONDS = 600  # 10 minutes
 
 
 def _client_ip(request):
-    """Best-effort client IP, honouring the proxy header set by Nginx."""
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-    if forwarded:
-        return forwarded.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR', '')
+    """Client IP as nginx saw it (the last X-Forwarded-For entry, which nginx
+    appends; earlier entries are client-supplied and could dodge the throttle)."""
+    from config.login_throttle import client_ip
+    return client_ip(request)
 
 
 def robots_txt(request):

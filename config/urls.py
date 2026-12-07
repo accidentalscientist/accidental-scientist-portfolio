@@ -15,7 +15,9 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from django.contrib.admin.views.decorators import staff_member_required
 from django.urls import path, include
+from markdownx.views import ImageUploadView, MarkdownifyView
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.sitemaps.views import sitemap
@@ -31,7 +33,11 @@ sitemaps = {
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('markdownx/', include('markdownx.urls')),
+    # The article editor's helpers. django-markdownx ships them open to anyone,
+    # which let an anonymous visitor write files to the server; only staff
+    # editing in the admin ever needs them. Same URLs and names as the package.
+    path('markdownx/upload/', staff_member_required(ImageUploadView.as_view()), name='markdownx_upload'),
+    path('markdownx/markdownify/', staff_member_required(MarkdownifyView.as_view()), name='markdownx_markdownify'),
     path('sitemap.xml', sitemap, {'sitemaps': sitemaps},
          name='django.contrib.sitemaps.views.sitemap'),
     path('robots.txt', robots_txt),

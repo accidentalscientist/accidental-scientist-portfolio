@@ -1,0 +1,20 @@
+{
+  "name": "stillpoint-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StillPoint for Android: the website's timer in a native shell whose bells ring with the screen locked.",
+  "scripts": {
+    "sync-web": "node scripts/build-web.mjs",
+    "build": "node scripts/build-web.mjs && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/core": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/playfair-display": "^5.3.0",
+    "bootstrap": "^5.3.0"
+  }
+}

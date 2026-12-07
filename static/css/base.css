@@ -30,6 +30,25 @@
 }
 
 .navbar-brand:hover { color: var(--accent-color) !important; }
+/* The name answers: a terracotta rule draws out from the centre on hover or
+   focus, and a press gives a small spring, like a dial being set. */
+.navbar-brand { position: relative; }
+.navbar-brand::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0.45rem;
+  width: 0;
+  height: 1.5px;
+  background: var(--accent-warm);
+  transform: translateX(-50%);
+  transition: width 0.35s ease;
+}
+.navbar-brand:hover::after, .navbar-brand:focus-visible::after { width: 78%; }
+@media (prefers-reduced-motion: no-preference) {
+  .navbar-brand { transition: color 0.2s ease, transform 0.18s cubic-bezier(.3, 1.6, .5, 1); }
+  .navbar-brand:active { transform: scale(0.95); transition-duration: 0.08s; }
+}
 
 /* Nav links: Inter, tiny, wide-tracked caps */
 .nav-link {
@@ -211,6 +230,28 @@ footer {
   font-family: 'Inter', sans-serif;
   transition: var(--transition);
 }
+
+/* ============================
+   Keyboard access
+   ============================ */
+/* Hidden until a keyboard user tabs to it, then the first thing on the page. */
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -3rem;
+  z-index: 10000;
+  padding: 0.55rem 1rem;
+  border-radius: 6px;
+  background: var(--accent-color);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip-link:focus { top: 0.6rem; color: #fff; }
+#main-content:focus { outline: none; }
+/* One clear ring for every control reached by keyboard (mouse clicks stay clean). */
+:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 
 .form-control:focus {
   background-color: var(--bg-secondary);

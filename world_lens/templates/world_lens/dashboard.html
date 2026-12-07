@@ -88,6 +88,7 @@
     <div>
       <p class="world-lens__eyebrow">Comparison set</p>
       <h2 id="world-lens-controls-title">Choose up to three economies</h2>
+      <p class="world-lens__picker-note">Blocs such as the EU or BRICS are at the end of the list. A bloc is its members added together, shown where it would sit, never ranked.</p>
       <div class="world-lens__picker">
         <label for="world-lens-country" class="visually-hidden">Economy</label>
         <select id="world-lens-country" class="form-select"></select>
@@ -130,7 +131,7 @@
     <article class="world-lens__story">
       <p class="world-lens__eyebrow">03 · Power map</p>
       <h2>Weight now, runway next</h2>
-      <p>Power Now sits on the horizontal axis; Power Potential sits vertically. Bubble area represents GDP at PPP.</p>
+      <p>Power Now sits on the horizontal axis; Power Potential sits vertically. Bubble area represents GDP at PPP. Dashed rings are blocs: their members added together and scored against the same countries, but not ranked among them.</p>
       <div class="world-lens__mini-chart"><svg data-bubble-chart role="img" aria-label="Power Now versus Power Potential"></svg></div>
     </article>
     <article class="world-lens__story">
@@ -142,7 +143,7 @@
     <article class="world-lens__story">
       <p class="world-lens__eyebrow">05 · Trade constellation</p>
       <h2>Where trade power travels</h2>
-      <p>Each selected economy flows to its six largest 2024 export destinations. Every route is labelled with destination, share and value.</p>
+      <p>Each selected economy flows to its six largest {{ atlas_year }} export destinations. Every route is labelled with destination, share and value.</p>
       <div class="world-lens__mini-chart"><svg data-trade-chart role="img" aria-label="Selected economies and their largest export partners"></svg></div>
     </article>
     <article class="world-lens__story world-lens__story--wide">
@@ -213,4 +214,4 @@
 {% if dashboard_data_v2 %}{{ dashboard_data_v2|json_script:"world-lens-data-v2" }}{% endif %}
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'world_lens/js/world_lens.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'world_lens/js/world_lens.js' %}?v=4"></script>{% endblock %}

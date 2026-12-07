@@ -1,0 +1,8 @@
+{
+  "appId": "net.accidentalscientist.stillpoint",
+  "appName": "StillPoint",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#f4f0e6"
+  }
+}

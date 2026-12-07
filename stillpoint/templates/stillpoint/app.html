@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+{# The StillPoint Android app's page: the website's StillPoint markup, timer and bells, without the site around them. Built into a static file by `manage.py build_stillpoint_app`; every path is relative to it. #}
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>StillPoint</title>
+  <link rel="stylesheet" href="vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="vendor/fonts.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/stillpoint.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script>
+    {# Follow the phone's light or dark setting; the website has a toggle instead #}
+    (function () {
+      var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      function apply() { document.documentElement.setAttribute('data-theme', dark && dark.matches ? 'dark' : 'light'); }
+      apply();
+      if (dark && dark.addEventListener) dark.addEventListener('change', apply);
+    })();
+  </script>
+</head>
+<body class="sp-app">
+  <main class="sp-app__main">
+    {% include "stillpoint/_timer.html" with app=True %}
+  </main>
+  <script>
+    window.STILLPOINT_HAS_AUDIO = false;
+    window.STILLPOINT_AUTHENTICATED = false;
+    window.STILLPOINT_CSRF_TOKEN = '';
+    window.STILLPOINT_SESSIONS_URL = '';
+    window.STILLPOINT_HOME_URL = 'index.html';
+    window.STILLPOINT_LOGIN_URL = '';
+    window.STILLPOINT_RINGS_DEMO = false;
+    window.STILLPOINT_OPENING_BELL_URLS = [{% for name in opening_bells %}"audio/{{ name }}"{% if not forloop.last %}, {% endif %}{% endfor %}];
+    window.STILLPOINT_APP_SITE = '{{ site_url|escapejs }}';  {# where account.js signs in and saves sits #}
+    window.STILLPOINT_INTERVAL_BELL_URLS = [{% for name in mark_bells %}"audio/{{ name }}"{% if not forloop.last %}, {% endif %}{% endfor %}];
+  </script>
+  <script src="js/native-bells.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/timer.js"></script>
+</body>
+</html>

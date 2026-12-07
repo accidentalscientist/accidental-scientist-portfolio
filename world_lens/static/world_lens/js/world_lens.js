@@ -10,7 +10,7 @@
   if (dataNodeV2) datasets.v2 = JSON.parse(dataNodeV2.textContent);
   var activeDataset = 'v1';
 
-  var payload, countries, byCode, models, pillars, indicators, weights;
+  var payload, countries, blocs, byCode, models, pillars, indicators, weights;
   var activeModel = 'power';
   var selections = ['USA', 'CHN', 'IND'];
 
@@ -22,7 +22,10 @@
     activeDataset = version;
     payload = datasets[version];
     countries = payload.countries;
-    byCode = Object.fromEntries(countries.map(function (country) { return [country.iso3, country]; }));
+    // Blocs are scored against the country cohort but never ranked in it:
+    // they can be selected and compared, and show where they would sit.
+    blocs = payload.blocs || [];
+    byCode = Object.fromEntries(countries.concat(blocs).map(function (entity) { return [entity.iso3, entity]; }));
     models = payload.meta.models;
     pillars = payload.meta.pillars;
     indicators = payload.meta.indicators;
@@ -43,6 +46,17 @@
       option.textContent = country.name + ' · ' + country.region;
       picker.appendChild(option);
     });
+    if (blocs.length) {
+      var group = document.createElement('optgroup');
+      group.label = 'Blocs · members added together, not ranked';
+      blocs.forEach(function (bloc) {
+        var option = document.createElement('option');
+        option.value = bloc.iso3;
+        option.textContent = bloc.name + ' · ' + bloc.members.length + ' members';
+        group.appendChild(option);
+      });
+      picker.appendChild(group);
+    }
     var editionLabel = root.querySelector('[data-dataset-label]');
     var editionCount = root.querySelector('[data-dataset-count]');
     if (editionLabel) editionLabel.textContent = payload.meta.dataset;
@@ -145,14 +159,33 @@
     return { ordered: ordered, ranks: ranks };
   }
 
+  // Where a bloc would sit if it were ranked: one place below every
+  // country that scores higher under the current weights.
+  function wouldRank(entity, model, state) {
+    var value = score(entity, model);
+    return 1 + state.ordered.filter(function (row) { return row.score > value; }).length;
+  }
+
+  function rankText(code, model, state) {
+    var entity = byCode[code];
+    return entity.bloc ? '≈' + wouldRank(entity, model, state) : String(state.ranks[code]);
+  }
+
+  // "#4" for a country, "≈4" for a bloc
+  function hashRank(code, model, state) {
+    var text = rankText(code, model, state);
+    return byCode[code].bloc ? text : '#' + text;
+  }
+
   function displayedRankingRows(state) {
     var shown = state.ordered.slice(0, 10);
     selections.forEach(function (code) {
-      if (!shown.some(function (row) { return row.country.iso3 === code; })) {
-        shown.push(state.ordered[state.ranks[code] - 1]);
-      }
+      if (shown.some(function (row) { return row.country.iso3 === code; })) return;
+      shown.push(byCode[code].bloc
+        ? { country: byCode[code], score: score(byCode[code], activeModel) }
+        : state.ordered[state.ranks[code] - 1]);
     });
-    return shown;
+    return shown.sort(function (a, b) { return b.score - a.score; });
   }
 
   function buildWeights() {
@@ -283,9 +316,12 @@
     var shown = displayedRankingRows(state);
     leaderboard.innerHTML = shown.map(function (row) {
       var selected = selections.indexOf(row.country.iso3) !== -1;
-      return '<li class="' + (selected ? 'is-selected' : '') + '"><span class="world-lens__rank">' +
-        state.ranks[row.country.iso3] + '</span><span><b>' + escapeHtml(row.country.name) + '</b><small>' +
-        escapeHtml(row.country.region) + '</small></span><strong>' + signed(row.score) + '</strong></li>';
+      var bloc = row.country.bloc;
+      var classes = (selected ? 'is-selected' : '') + (bloc ? ' is-bloc' : '');
+      return '<li class="' + classes + '"><span class="world-lens__rank"' +
+        (bloc ? ' title="Would sit here if ranked; blocs are not part of the ranking"' : '') + '>' +
+        rankText(row.country.iso3, activeModel, state) + '</span><span><b>' + escapeHtml(row.country.name) + '</b><small>' +
+        escapeHtml(row.country.region) + (bloc ? ' · not ranked' : '') + '</small></span><strong>' + signed(row.score) + '</strong></li>';
     }).join('');
   }
 
@@ -368,6 +404,11 @@
     resetSvg(histogramSvg, width, height);
     var plotW = width - margin.left - margin.right, plotH = height - margin.top - margin.bottom;
     var barW = plotW / bins, maxCount = Math.max.apply(null, counts);
+    selections.filter(function (code) { return byCode[code].bloc; }).forEach(function (code) {
+      var value = score(byCode[code], activeModel);
+      var index = max === min ? 0 : Math.max(0, Math.min(bins - 1, Math.floor((value - min) / (max - min) * bins)));
+      binRows[index].push(code);
+    });
     counts.forEach(function (count, index) {
       var h = count / maxCount * plotH;
       histogramSvg.appendChild(svgEl('rect', {x: margin.left + index * barW + 1, y: margin.top + plotH - h, width: Math.max(1, barW - 2), height: h, 'class': 'world-lens__hist-bar'}));
@@ -386,7 +427,7 @@
 
   function drawBubbleChart() {
     var xRows = ranking('power'), yRows = ranking('potential');
-    var points = countries.map(function (country) {
+    var points = countries.concat(blocs).map(function (country) {
       var gdp = country.models.power.components.domestic_market.inputs.gdp_ppp.raw;
       return {country: country, x: score(country, 'power'), y: score(country, 'potential'), gdp: gdp};
     });
@@ -399,14 +440,34 @@
     var gx = sx(0), gy = sy(0);
     bubbleSvg.appendChild(svgEl('line', {x1: gx, x2: gx, y1: m.top, y2: height - m.bottom, 'class': 'world-lens__grid'}));
     bubbleSvg.appendChild(svgEl('line', {x1: m.left, x2: width - m.right, y1: gy, y2: gy, 'class': 'world-lens__grid'}));
-    var logs = points.map(function (point) { return Math.log10(point.gdp); }), logExtent = extent(logs);
+    // bubble sizes are scaled to the countries, so a bloc's ring caps at the largest country's size
+    var logs = countries.map(function (country) { return Math.log10(country.models.power.components.domestic_market.inputs.gdp_ppp.raw); });
+    var logExtent = extent(logs);
+    var mapLabels = [];
     points.sort(function (a, b) { return b.gdp - a.gdp; }).forEach(function (point) {
       var selected = selections.indexOf(point.country.iso3) !== -1;
-      var radius = 3 + (Math.log10(point.gdp) - logExtent[0]) / (logExtent[1] - logExtent[0]) * 11;
+      var radius = 3 + Math.min(1, (Math.log10(point.gdp) - logExtent[0]) / (logExtent[1] - logExtent[0])) * 11;
+      if (point.country.bloc) {
+        var ring = svgEl('circle', {cx: sx(point.x), cy: sy(point.y), r: radius, fill: 'none', 'class': selected ? 'world-lens__bloc-ring is-selected' : 'world-lens__bloc-ring'});
+        ring.setAttribute('aria-label', point.country.name + ' (bloc, not ranked): would sit near Power Now ' + rankText(point.country.iso3, 'power', xRows) + ', Power Potential ' + rankText(point.country.iso3, 'potential', yRows));
+        bubbleSvg.appendChild(ring);
+        mapLabels.push({x: sx(point.x) + radius + 3, y: sy(point.y) + 4, text: point.country.iso3, className: 'world-lens__tiny world-lens__bloc-label' + (selected ? ' is-strong' : '')});
+        return;
+      }
       var circle = svgEl('circle', {cx: sx(point.x), cy: sy(point.y), r: radius, fill: regionColour[point.country.region], opacity: selected ? 1 : 0.55, 'class': selected ? 'world-lens__bubble is-selected' : 'world-lens__bubble'});
       circle.setAttribute('aria-label', point.country.name + ': Power Now rank ' + xRows.ranks[point.country.iso3] + ', Power Potential rank ' + yRows.ranks[point.country.iso3]);
       bubbleSvg.appendChild(circle);
-      if (selected) appendText(bubbleSvg, sx(point.x) + radius + 3, sy(point.y) + 4, point.country.iso3, 'world-lens__tiny is-strong');
+      if (selected) mapLabels.push({x: sx(point.x) + radius + 3, y: sy(point.y) + 4, text: point.country.iso3, className: 'world-lens__tiny is-strong'});
+    });
+    // Blocs crowd the top right beside the largest economies, so every label
+    // is drawn last, on top of the bubbles, and pushed apart vertically.
+    var placed = [];
+    mapLabels.sort(function (a, b) { return a.y - b.y; }).forEach(function (label) {
+      placed.forEach(function (other) {
+        if (Math.abs(other.x - label.x) < 48 && label.y - other.y < 11) label.y = other.y + 11;
+      });
+      placed.push(label);
+      appendText(bubbleSvg, label.x, label.y, label.text, label.className);
     });
     appendText(bubbleSvg, width / 2, height - 7, 'Power Now →', 'world-lens__tick', 'middle');
     var yLabel = appendText(bubbleSvg, 11, height / 2, 'Power Potential →', 'world-lens__tick', 'middle');
@@ -456,7 +517,7 @@
       tradeSvg.appendChild(svgEl('rect', {x: 0, y: top - 5, width: width, height: panelHeight - 8, 'class': 'world-lens__trade-panel'}));
       tradeSvg.appendChild(svgEl('circle', {cx: sourceX, cy: sourceY, r: mobile ? 20 : 25, fill: '#b54a2c'}));
       appendText(tradeSvg, sourceX, sourceY + 4, country.iso3, 'world-lens__node-text', 'middle');
-      appendText(tradeSvg, 8, top + 10, country.name + ' exports to', 'world-lens__tiny is-strong');
+      appendText(tradeSvg, 8, top + 10, country.name + (country.bloc ? ' exports outside the bloc to' : ' exports to'), 'world-lens__tiny is-strong');
       country.trade_links.forEach(function (link, linkIndex) {
         var y = top + 27 + linkIndex * (mobile ? 25 : 22);
         var lineWidth = Math.max(1, link.share * 26);
@@ -500,7 +561,7 @@
         bridgeSvg.appendChild(svgEl('circle', {cx: cols[index + 1], cy: y, r: radius, fill: value >= 0 ? '#2f6f69' : '#b54a2c', opacity: 0.85}));
         appendText(bridgeSvg, cols[index + 1], y + 4, signed(value), 'world-lens__node-text world-lens__node-text--lg', 'middle');
       });
-      appendText(bridgeSvg, cols[3], y + 30, 'Potential #' + potentialState.ranks[code] + ' · Now #' + powerState.ranks[code], 'world-lens__tiny is-strong', 'middle');
+      appendText(bridgeSvg, cols[3], y + 30, 'Potential ' + hashRank(code, 'potential', potentialState) + ' · Now ' + hashRank(code, 'power', powerState), 'world-lens__tiny is-strong', 'middle');
     });
   }
 
@@ -543,9 +604,11 @@
   function hideTooltip() { tooltip.hidden = true; }
 
   function formatPeriod(item) {
-    if (item.approximated) return 'regional estimate';
-    if (item.year) return String(item.year);
-    return item.start_year + '–' + item.end_year + ' · ' + item.observations + ' obs.';
+    var cover = item.coverage !== undefined && item.coverage < 0.995
+      ? ' · members with ' + Math.round(item.coverage * 100) + '% of bloc GDP' : '';
+    if (item.approximated && item.coverage === undefined) return 'regional estimate';
+    if (item.year) return String(item.year) + cover;
+    return item.start_year + '–' + item.end_year + ' · ' + item.observations + ' obs.' + cover;
   }
   function formatNumber(value, key) {
     var unit = indicators[key].unit;
